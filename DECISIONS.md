@@ -1,0 +1,15 @@
+# MONOMITH — decisions and risks
+
+2026-12-12 ET, continuation authorization. Baseline 2e75e6a48fe9274cb0d26f409b5ce69c205212e0.
+- D01 accepted: main canonical, ordinary tested increments, no unauthorized branch creation.
+- D02 accepted: existing public Pages development preview, no production release. README later preview authorization supersedes older initialization no-deployment wording.
+- D03 accepted: original synthetic public fixtures only, private creative material stays external.
+- D04 recovered direction: filmmaking/writing flagship with PARALLAX; no DAW scope or assumed approval.
+- D05 adopted execution priority: reliable manual script-to-board-to-export first; optional AI later.
+- D06 adopted approach: incremental modularization, no replacement implementation. IndexedDB remains a candidate, not adopted migration.
+- D07 adopted bounded autonomous execution and checkpoint under founder authorization.
+- D08 optional continuity/graph/interoperability; no enforced hero's journey. Proposed eight-workspace shell not a final visual design.
+- D09 retain old feature branch; comparison shows 0 ahead/2 behind baseline main. No deletion.
+
+## Open risks (source findings, not reproduced browser defects)
+B01 P0 invalid saved document may be overwritten by editable fallback. B02 P0 quota/single localStorage record, no transactional recovery. B03 P0 JSON image validation does not decode dimensions. B04 P1 stale asynchronous image and export-before-decode risk. B05 P1 seconds/interval timing and trailing audio gaps need semantics and tests. B06 sparse regression, physical devices unverified. B07 provider workflow recovered at baseline but live inspection unavailable. Actual Pages settings, approved assets, full studio registry and PARALLAX workflow acceptance unknown. No private asset recovery or reuse attempted. Resolve or retain explicit blocker; do not infer approval.

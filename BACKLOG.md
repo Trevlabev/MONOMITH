@@ -1,0 +1,28 @@
+# MONOMITH — canonical development backlog
+
+Adopted December 12, 2026 from the project handoff MON-00–19. Dependencies are hard unless reconciled explicitly. A routine, B guarded, C reserved. Status is not release qualification; see VERIFICATION. P0 safety/baseline before P1 workflow; independent ready work may proceed when provider/device evidence is unavailable.
+
+| ID | Depends | Status | Work and acceptance | Authority |
+|---|---|---|---|---|
+| MON-00 | — | Governance/baseline recorded; external source gaps open | Inventory, reconcile requirements, canonical records, baseline evidence | A |
+| MON-01 | 00 | Blocked: live inspection | Root/studio subpath, modules/assets, revision marker, existing Pages only; verify both live routes | A/C provider |
+| MON-02 | 00 | Partial: existing model baseline passed | Domain, links, timing, persistence/import/export, responsive browser smoke; justified ordinary CI only | A |
+| MON-03 | 02 | Planned | Recover invalid raw saves, dirty status, validate before replace, quota backup, stale decode/export, bounds/cancel; no loss on rejected input | A |
+| MON-04 | 03 | Planned | Domain commands, undo/redo, deletion/relink and revisions; IDs preserved | A |
+| MON-05 | 04 | Planned | Multi-project library, binary assets, versioned migration/portable package; legacy round-trip, interrupted transaction, quota and concurrency | B |
+| MON-06 | 04 | Planned | Responsive workbench, navigation, keyboard/touch, focus and accessible states; desktop 1366x900/tablet 820x1180/phone 390x844 | A |
+| MON-07 | 04,06 | Planned | Scene grouping, outline/search, semantic script editing, Fountain and print; documented grammar, loss/fidelity tests | A |
+| MON-08 | 05,06,07 | Planned | Grid, shot scale/angle/motion/intent, framing, reusable assets, link navigation, frame export; 2+ scenes/8+ shots round-trip | A |
+| MON-09 | 08 | Planned | Printable boards, shot CSV, manifest, notes/attribution; correct IDs/text/ratio/duration offline | A |
+| MON-10 | 05,08 | Planned | Explicit timebase, playback/seek/gaps/tracks/audio; deterministic timing, sync, decode, cancellation | A/B |
+| MON-11 | 10 | Planned | Local animatic feasibility/export; playable artifact, duration/audio verified; image sequence + cue sheet fallback labelled | B |
+| MON-12 | 07,08 | Planned | Narrative graph, typed relations, cross-navigation; restore graph, unresolved edges and two story structures | A/B |
+| MON-13 | 09,12 | Planned | Scene breakdown, cast/location/props, readiness and dependencies; accurate derivation and preserved overrides | A |
+| MON-14 | 12 | Planned | Revision diff, continuity checks, review notes/explicit exceptions; evidence IDs, dismissal persists, no unsolicited rewrite | A |
+| MON-15 | 05,08 | Planned | Raster exchange and reviewed INKLITH adapter; versioned fixture round-trip, rights, original preservation; physical Procreate separate | B |
+| MON-16 | 15 | Planned | Layers/transforms/grouping/framing/annotation/pressure; non-destructive, keyboard/touch and separate physical gate | B |
+| MON-17 | 12,14 | Planned | Manuscript and richer story structures; shared IDs and exports across document types | A/B |
+| MON-18 | 09,11,13,14 | Planned | Independent integrated alpha audit, onboarding, performance/resource budgets, rollback, accessibility and creator packet; release approval separate | A/C |
+| MON-19 | 18 | Deferred | Optional AI, Lorelock/Proofline and collaboration design proposals; separate privacy/cost/permission approval before implementation | C |
+
+Next independent increment: MON-02 domain coverage and browser baseline; MON-01 live verification remains open. MON-03 first product-hardening task after baseline. Do not represent tests added as executed until evidence exists. Update this table, not the historical handoff.
