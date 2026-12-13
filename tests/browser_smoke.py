@@ -1,0 +1,153 @@
+"""Local synthetic Chromium smoke tests. Python Playwright is development-only."""
+import json
+import os
+import threading
+import unittest
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+KEY = 'monomith.prototype.v1'
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def translate_path(self, path):
+        if path.startswith('/MONOMITH/'):
+            path = path[len('/MONOMITH'):]
+        return super().translate_path(path)
+
+    def log_message(self, *args):
+        pass
+
+
+class StudioSmoke(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.origin = f'http://127.0.0.1:{cls.server.server_port}'
+        cls.pw = sync_playwright().start()
+        executable = os.getenv('CHROMIUM_PATH')
+        cls.browser = cls.pw.chromium.launch(executable_path=executable)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        self.context = self.browser.new_context(accept_downloads=True)
+        self.addCleanup(self.context.close)
+        self.page = self.context.new_page()
+        self.errors = []
+        self.external = []
+        self.failed_requests = []
+        self.page.on('pageerror', lambda error: self.errors.append(str(error)))
+        self.page.on('request', lambda req: self.external.append(req.url)
+                     if not req.url.startswith((self.origin + '/', 'data:', 'blob:')) else None)
+        self.page.on('requestfailed', lambda req: self.failed_requests.append(req.url))
+        self.page.on('response', lambda res: self.failed_requests.append(res.url)
+                     if res.status >= 400 and not res.url.endswith('/favicon.ico') else None)
+        self.page.on('dialog', lambda dialog: dialog.accept())
+        self.page.set_default_timeout(5000)
+
+    def open_studio(self, prefix=''):
+        response = self.page.goto(self.origin + prefix + '/studio/')
+        self.assertEqual(response.status, 200)
+        expect(self.page.locator('#title')).to_have_value('The Signal')
+        expect(self.page.locator('#board canvas')).to_be_visible()
+
+    def saved(self):
+        return json.loads(self.page.evaluate('(key) => localStorage.getItem(key)', KEY))
+
+    def assert_clean(self):
+        self.assertEqual(self.errors, [])
+        self.assertEqual(self.external, [])
+        self.assertEqual(self.failed_requests, [])
+
+    def test_routes_and_responsive_smoke(self):
+        for prefix, width, height in [('', 1366, 900), ('/MONOMITH', 820, 1180),
+                                      ('/MONOMITH', 390, 844)]:
+            with self.subTest(prefix=prefix, width=width):
+                self.page.set_viewport_size({'width': width, 'height': height})
+                landing = self.page.goto(self.origin + prefix + '/')
+                self.assertEqual(landing.status, 200)
+                expect(self.page.locator('#hero-title')).to_be_visible()
+                self.page.get_by_role('link', name='Launch MONOMITH').click()
+                expect(self.page.locator('#title')).to_have_value('The Signal')
+                expect(self.page.locator('#board canvas')).to_be_visible()
+                self.assertEqual(self.page.url, self.origin + prefix + '/studio/')
+                expect(self.page.locator('#blocks .block')).to_have_count(4)
+                expect(self.page.locator('#shots button')).to_have_count(2)
+                expect(self.page.locator('#play')).to_be_enabled()
+                self.page.locator('#addBlock').focus()
+                expect(self.page.locator('#addBlock')).to_be_focused()
+        self.assert_clean()
+
+    def test_linked_edit_reload_and_export(self):
+        self.open_studio('/MONOMITH')
+        self.page.locator('#title').fill('Synthetic continuity test')
+        self.page.locator('#addBlock').click()
+        self.page.locator('#blocks .selected textarea').fill('A new synthetic action.')
+        self.page.locator('#addShot').click()
+        self.page.locator('#addCue').click()
+        before = self.saved()
+        block = before['blocks'][-1]['id']
+        shot = before['shots'][-1]['id']
+        self.assertEqual(before['shots'][-1]['links'], [block])
+        self.assertEqual(before['cues'][-1]['links'], [block])
+        self.page.reload()
+        expect(self.page.locator('#title')).to_have_value(before['title'])
+        self.page.locator('#shots button').last.click()
+        self.page.get_by_role('button', name='↑ Shot', exact=True).click()
+        self.assertEqual(self.saved()['shots'][1]['id'], shot)
+        self.page.locator('#blocks .block').last.get_by_role('button', name='Delete', exact=True).click()
+        after = self.saved()
+        self.assertEqual(after['shots'][1]['links'], [block])
+        self.assertEqual(after['cues'][-1]['links'], [block])
+        expect(self.page.locator('#board .warn')).to_contain_text(block)
+        with self.page.expect_download() as download:
+            self.page.locator('#export').click()
+        self.assertEqual(json.loads(Path(download.value.path()).read_text()), after)
+        self.assert_clean()
+
+    def test_json_reject_and_restore(self):
+        self.open_studio()
+        self.page.locator('#title').fill('Synthetic backup')
+        before = self.saved()
+        upload = self.page.locator('#import')
+        upload.set_input_files({'name': 'bad.json', 'mimeType': 'application/json',
+                                'buffer': b'{"version":99}'})
+        expect(self.page.locator('#status')).to_contain_text('Import rejected')
+        self.assertEqual(self.saved(), before)
+        self.page.locator('#new').click()
+        expect(self.page.locator('#title')).to_have_value('Untitled')
+        upload.set_input_files({'name': 'backup.json', 'mimeType': 'application/json',
+                                'buffer': json.dumps(before).encode()})
+        expect(self.page.locator('#title')).to_have_value(before['title'])
+        self.assertEqual(self.saved(), before)
+        self.assert_clean()
+
+    def test_picture_seek_and_png(self):
+        self.open_studio()
+        self.page.locator('#timeline .track').first.get_by_role('button', name='Light').click()
+        expect(self.page.locator('#shots .selected')).to_contain_text('Light')
+        expect(self.page.locator('#time')).to_have_text('4.0 s')
+        with self.page.expect_download() as download:
+            self.page.get_by_role('button', name='Export PNG', exact=True).click()
+        png = Path(download.value.path()).read_bytes()
+        self.assertEqual(png[:8], b'\x89PNG\r\n\x1a\n')
+        self.assertEqual(int.from_bytes(png[16:20], 'big'), 960)
+        self.assertEqual(int.from_bytes(png[20:24], 'big'), 400)
+        self.assert_clean()
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

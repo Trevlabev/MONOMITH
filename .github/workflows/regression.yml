@@ -1,0 +1,43 @@
+name: MONOMITH regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.js'
+      - '**.mjs'
+      - '**.html'
+      - '**.css'
+      - 'package.json'
+      - '.nojekyll'
+      - 'tests/**'
+      - '.github/workflows/regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Model and syntax checks
+        run: |
+          node --version
+          npm --version
+          node --check app.js
+          node --check model.js
+          npm test
+      - name: Static route checks
+        run: python3 tests/static_smoke.py
+      - name: Install browser test tooling
+        run: |
+          python3 -m venv "$RUNNER_TEMP/monomith-venv"
+          "$RUNNER_TEMP/monomith-venv/bin/python" -m pip install playwright==1.57.0
+          "$RUNNER_TEMP/monomith-venv/bin/python" -m playwright install --with-deps chromium
+      - name: Browser smoke tests
+        run: |
+          "$RUNNER_TEMP/monomith-venv/bin/python" --version
+          "$RUNNER_TEMP/monomith-venv/bin/python" tests/browser_smoke.py

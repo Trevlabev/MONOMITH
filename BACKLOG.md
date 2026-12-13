@@ -5,8 +5,8 @@ Adopted December 12, 2026 from the project handoff MON-00–19. Dependencies are
 | ID | Depends | Status | Work and acceptance | Authority |
 |---|---|---|---|---|
 | MON-00 | — | Governance/baseline recorded; external source gaps open | Inventory, reconcile requirements, canonical records, baseline evidence | A |
-| MON-01 | 00 | Blocked: live inspection | Root/studio subpath, modules/assets, revision marker, existing Pages only; verify both live routes | A/C provider |
-| MON-02 | 00 | Partial: MON-02A domain suite 9/9; browser/persistence pending | Domain, links, timing, persistence/import/export, responsive browser smoke; justified ordinary CI only | A |
+| MON-01 | 00 | Partial: static routes passed; live inspection blocked | Root/studio subpath, modules/assets, revision marker, existing Pages only; verify both live routes | A/C provider |
+| MON-02 | 00 | Partial: domain 9/9, static 4/4; browser CI qualification pending | Domain, links, timing, persistence/import/export, responsive browser smoke; justified ordinary CI only | A |
 | MON-03 | 02 | Planned | Recover invalid raw saves, dirty status, validate before replace, quota backup, stale decode/export, bounds/cancel; no loss on rejected input | A |
 | MON-04 | 03 | Planned | Domain commands, undo/redo, deletion/relink and revisions; IDs preserved | A |
 | MON-05 | 04 | Planned | Multi-project library, binary assets, versioned migration/portable package; legacy round-trip, interrupted transaction, quota and concurrency | B |
@@ -25,4 +25,4 @@ Adopted December 12, 2026 from the project handoff MON-00–19. Dependencies are
 | MON-18 | 09,11,13,14 | Planned | Independent integrated alpha audit, onboarding, performance/resource budgets, rollback, accessibility and creator packet; release approval separate | A/C |
 | MON-19 | 18 | Deferred | Optional AI, Lorelock/Proofline and collaboration design proposals; separate privacy/cost/permission approval before implementation | C |
 
-Next independent increment: MON-02B browser and persistence baseline; MON-01 live verification remains open. MON-03 first product-hardening task after baseline. Do not represent tests added as executed until evidence exists. Update this table, not the historical handoff.
+Next independent increment: Qualify MON-02B browser/persistence in the independent regression workflow; MON-01 live verification remains open. MON-03 first product-hardening task after baseline. Do not represent tests added as executed until evidence exists. Update this table, not the historical handoff.
