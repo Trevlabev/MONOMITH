@@ -3,4 +3,12 @@ function valid(p){const str=(x,n)=>typeof x==="string"&&x.length<=n, num=(x,a,b)
 function timing(shots){let t=0;return shots.map(s=>{let a=t;t+=s.duration;return {id:s.id,start:a,end:t}})}
 function missing(p,links){return links.filter(id=>!p.blocks.some(b=>b.id===id))}
 function move(list,id,delta){const i=list.findIndex(x=>x.id===id),j=i+delta;if(i<0||j<0||j>=list.length)return false;[list[i],list[j]]=[list[j],list[i]];return true}
-export {sample,valid,timing,missing,move};
+// Replace only the explicitly named unresolved identity. Keep link order,
+// multiplicity, owner ID and unrelated references unchanged.
+function relinkMissing(p,ownerId,oldId,newId){
+  if(!valid(p)||!p.blocks.some(b=>b.id===newId)||p.blocks.some(b=>b.id===oldId))return false;
+  const owner=[...p.shots,...p.cues].find(x=>x.id===ownerId);
+  if(!owner||!owner.links.includes(oldId)||owner.links.includes(newId))return false;
+  owner.links=owner.links.map(id=>id===oldId?newId:id);return true;
+}
+export {sample,valid,timing,missing,move,relinkMissing};

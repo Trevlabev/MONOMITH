@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {sample,valid,timing,missing,move} from './model.js';test('sample, timing and stable links',()=>{const p=sample();assert.ok(valid(p));assert.equal(timing(p.shots)[1].start,4);assert.deepEqual(missing(p,['b2','gone']),['gone']);assert.ok(move(p.shots,'s2',-1));assert.equal(p.shots[0].id,'s2');assert.ok(valid({...p,blocks:p.blocks.filter(b=>b.id!=='b2')}))});test('reject malformed input',()=>{const p=sample();assert.equal(valid({...p,shots:[{...p.shots[0],duration:-1}]}),false);assert.equal(valid({...p,shots:[{...p.shots[0],image:'data:image/svg+xml;base64,AAAA'}]}),false);assert.equal(valid({...p,blocks:[p.blocks[0],p.blocks[0]]}),false)});
+import test from 'node:test';import assert from 'node:assert/strict';import {sample,valid,timing,missing,move,relinkMissing} from './model.js';test('sample, timing and stable links',()=>{const p=sample();assert.ok(valid(p));assert.equal(timing(p.shots)[1].start,4);assert.deepEqual(missing(p,['b2','gone']),['gone']);assert.ok(move(p.shots,'s2',-1));assert.equal(p.shots[0].id,'s2');assert.ok(valid({...p,blocks:p.blocks.filter(b=>b.id!=='b2')}))});test('reject malformed input',()=>{const p=sample();assert.equal(valid({...p,shots:[{...p.shots[0],duration:-1}]}),false);assert.equal(valid({...p,shots:[{...p.shots[0],image:'data:image/svg+xml;base64,AAAA'}]}),false);assert.equal(valid({...p,blocks:[p.blocks[0],p.blocks[0]]}),false)});
 // MON-02A: preserve the v1 domain contract before persistence refactoring.
 test('all screenplay types and Unicode survive JSON round-trip', () => {
   const p = sample();
@@ -83,5 +83,21 @@ test('annotation bounds and raster envelope validation are non-mutating', () => 
   }
   for (const image of ['https://example.invalid/image.png','data:image/svg+xml;base64,AAAA','data:image/png;base64,!!!!']) {
     const q=structuredClone(p); q.shots[0].image=image; assert.equal(valid(q),false);
+  }
+});
+
+
+test('explicit relink repairs only the selected owner and unresolved ID',()=>{
+  const p=sample();p.blocks=p.blocks.filter(b=>b.id!=='b2');p.shots[0].links=['missing','b2','b4','b2'];p.cues[0].links=['b2','b4'];
+  const before=structuredClone(p);
+  assert.equal(relinkMissing(p,'s1','b2','b3'),true);
+  assert.deepEqual(p.shots[0].links,['missing','b3','b4','b3']);
+  assert.deepEqual(p.shots[1],before.shots[1]);assert.deepEqual(p.cues,before.cues);assert.deepEqual(p.blocks,before.blocks);
+  assert.equal(relinkMissing(p,'a1','b2','b1'),true);assert.deepEqual(p.cues[0].links,['b1','b4']);assert.ok(valid(p));
+});
+test('invalid, live-source, duplicate-target and stale relink requests never mutate a project',()=>{
+  const p=sample();p.shots[0].links=['gone','b2'];const before=structuredClone(p);
+  for(const args of [['s1','gone','b2'],['s1','gone','absent'],['s1','b2','b1'],['missing','gone','b1'],['s1','stale','b1'],['b1','gone','b1']]){
+    assert.equal(relinkMissing(p,...args),false);assert.deepEqual(p,before);
   }
 });

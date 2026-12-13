@@ -1,1 +1,45 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>MONOMITH · Preproduction Lab</title><link rel="stylesheet" href="../style.css"></head><body><header><div><a href="../" style="color:inherit;text-decoration:none" aria-label="MONOMITH product home"><strong>MONOMITH</strong></a><small> / PREPRODUCTION LAB · 0.1-P</small></div><div class="tools"><a href="../" style="color:inherit">Product home</a><button id="export">Export JSON</button><label class="button">Import JSON<input id="import" type="file" accept=".json" hidden></label><button id="new">New project</button></div></header><main><div class="tools project"><label>Project <input id="title" maxlength="200"></label><span id="status" role="status">Local workspace</span></div><div class="tools persistence"><span id="saveState" role="status"></span><button id="rawRecovery" type="button" hidden>Export original saved data</button><button id="retrySave" type="button" hidden>Retry saving</button></div><div id="backupTools" class="tools persistence" hidden><label>Verify exported backup <input id="verifyBackup" type="file" accept=".json,.txt,application/json,text/plain"></label><span id="backupState" role="status"></span></div><div class="tools persistence" aria-label="Project edit history"><button id="undoEdit" type="button" disabled>Undo edit</button><button id="redoEdit" type="button" disabled>Redo edit</button><span id="historyState" role="status">Session history only</span></div><div class="workspace"><section><h2>01 / Screenplay</h2><p>Select a block, then create a linked shot.</p><div id="blocks"></div><div class="tools"><select id="kind" aria-label="Block type"><option>heading</option><option selected>action</option><option>character</option><option>dialogue</option><option>parenthetical</option><option>transition</option><option>note</option></select><button id="addBlock">+ Block</button><button id="addShot">+ Shot</button></div></section><section><h2>02 / Storyboard</h2><div class="tools" id="shots"></div><div id="board"></div></section></div><section class="sequence"><h2>03 / Audiovisual sequence</h2><p>Picture preview and independent audio planning cues; no audio playback.</p><div class="tools"><button id="addCue">+ Audio cue</button><button id="play">Play picture</button><input id="scrub" aria-label="Timeline position" type="range" min="0" max="7" step=".1" value="0"><output id="time">0.0 s</output></div><div id="timeline"></div><div id="cues"></div></section></main><footer>Local browser storage · Export backups · No AI or network uploads · Original fictional sample</footer><script type="module" src="../app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>MONOMITH · Story studio</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<a class="skip" href="#workspace">Skip to creative workspace</a>
+<header class="topbar">
+  <a class="brand" href="../" aria-label="MONOMITH product home">MONOMITH<span>STORY STUDIO / DEVELOPMENT</span></a>
+  <label class="project-name"><span>Project</span><input id="title" maxlength="200" autocomplete="off"></label>
+  <details class="project-menu" id="projectMenu"><summary>Project files</summary><div class="menu-body">
+    <button id="new" type="button">New project</button>
+    <button id="export" type="button">Back up project</button>
+    <label class="file-label">Import project backup<input id="import" type="file" accept=".json,application/json"></label>
+    <small>Projects currently use one local workspace. Back up before switching.</small>
+    <a href="../">Product home</a>
+  </div></details>
+</header>
+<nav class="modebar" aria-label="Creative modes">
+  <button id="modeWrite" type="button" aria-pressed="true" aria-controls="writePanel"><span>01</span> Write</button>
+  <button id="modeStructure" type="button" aria-pressed="false" aria-controls="structurePanel"><span>02</span> Structure</button>
+  <button id="modeDirect" type="button" aria-pressed="false" aria-controls="directPanel"><span>03</span> Direct</button>
+  <button id="modeSequence" type="button" aria-pressed="false" aria-controls="sequencePanel directPanel"><span>04</span> Sequence</button>
+  <div class="history-controls" aria-label="Project edit history"><button id="undoEdit" type="button" disabled title="Ctrl or Command + Z outside text fields">Undo edit</button><button id="redoEdit" type="button" disabled title="Ctrl or Command + Shift + Z outside text fields">Redo edit</button><details><summary>History</summary><p id="historyState" role="status">Session history only</p><small>Ctrl/Cmd+Z · Ctrl/Cmd+Shift+Z (outside text fields)</small></details></div>
+</nav>
+<div class="statusbar"><span id="saveState" role="status"></span><span id="status" role="status">Local workspace</span><button id="retrySave" type="button" hidden>Retry saving</button></div>
+<div class="recovery" id="backupTools" hidden><h2>Protect your work</h2><p>Keep a local copy of the original and any unsaved changes before replacing the workspace.</p><button id="rawRecovery" type="button" hidden>Export original saved data</button><label class="file-label">Verify exported backup<input id="verifyBackup" type="file" accept=".json,.txt,application/json,text/plain"></label><span id="backupState" role="status"></span></div>
+<div class="atelier" id="atelier" data-mode="write">
+  <aside class="navigator" aria-label="Project navigation"><details open id="navigation"><summary>Story outline</summary><p id="projectCounts" class="eyebrow"></p><div id="sceneNav"></div><button id="addScene" type="button" class="quiet">+ Scene heading</button><p class="hint">Scenes are grouped from your screenplay headings. No story formula is imposed.</p></details></aside>
+  <main id="workspace" tabindex="-1">
+    <section id="writePanel" aria-labelledby="writeTitle"><div class="view-heading"><div><p class="eyebrow">01 / WRITE</p><h1 id="writeTitle">The screenplay</h1><p class="hint">Give the moment words. Select a passage to connect it to a shot.</p></div><button id="focusMode" type="button" aria-pressed="false">Focus writing</button></div>
+      <div class="script-page" id="blocks"></div>
+      <div class="tools compose"><label>New passage <select id="kind" aria-label="Block type"><option value="heading">Scene heading</option><option value="action" selected>Action</option><option value="character">Character</option><option value="dialogue">Dialogue</option><option value="parenthetical">Parenthetical</option><option value="transition">Transition</option><option value="note">Note</option></select></label><button id="addBlock" type="button" class="primary">+ Block</button></div>
+    </section>
+    <section id="structurePanel" aria-labelledby="structureTitle" hidden><div class="view-heading"><div><p class="eyebrow">02 / STRUCTURE</p><h1 id="structureTitle">Story architecture</h1><p class="hint">Explore authored scene order and its visual connections. These groups are derived, not a separate story document.</p></div></div><div id="sceneCards" class="scene-grid"></div></section>
+    <section id="directPanel" aria-labelledby="directTitle" hidden><div class="view-heading"><div><p class="eyebrow" id="directKicker">03 / DIRECT</p><h1 id="directTitle">Visual direction</h1><p class="hint" id="directHint">Frame a moment. Bring artwork or begin with a blocking study.</p></div><button id="directAddShot" class="primary" type="button">+ Shot</button></div><div class="shot-strip tools" id="shots" aria-label="Storyboard shots"></div><div id="board"></div></section>
+    <section id="sequencePanel" aria-labelledby="sequenceTitle" hidden><div class="view-heading"><div><p class="eyebrow">04 / SEQUENCE</p><h1 id="sequenceTitle">Picture &amp; sound plan</h1><p class="hint">Picture preview and independent audio planning cues. Audio playback is not implemented.</p></div></div><div class="tools transport"><button id="play" type="button" class="primary">Play picture</button><label class="scrub-label">Position <input id="scrub" aria-label="Timeline position" type="range" min="0" max="7" step=".1" value="0"></label><output id="time">0.0 s</output><button id="addCue" type="button">+ Audio cue</button></div><div id="timeline"></div><div id="sequenceList"></div><h2>Sound cues</h2><div id="cues"></div></section>
+  </main>
+  <aside id="contextPanel" class="inspector" aria-label="Creative context"><p class="eyebrow">CONTEXT</p><h2 id="contextTitle">Selected passage</h2><p id="contextText"></p><div id="contextLinks"></div><button id="addShot" type="button" class="primary">+ Linked shot</button><p class="hint" id="contextHint">A shot can reference any number of passages. Your writing remains unchanged.</p></aside>
+</div>
+<footer><span>MONOMITH / GREENKAPPA LABS</span><span>Local workspace · Export backups · No AI or network uploads · Development preview</span></footer>
+<script type="module" src="../app.js"></script>
+</body></html>

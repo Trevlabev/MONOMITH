@@ -63,7 +63,14 @@ class StudioSmoke(unittest.TestCase):
         response = self.page.goto(self.origin + prefix + '/studio/')
         self.assertEqual(response.status, 200)
         expect(self.page.locator('#title')).to_have_value('The Signal')
-        expect(self.page.locator('#board canvas')).to_be_visible()
+        expect(self.page.locator('#writePanel')).to_be_visible()
+
+    def mode(self, name):
+        self.page.locator('#mode' + name.capitalize()).click()
+
+    def files(self):
+        if not self.page.locator('#projectMenu').evaluate('(el) => el.open'):
+            self.page.locator('#projectMenu summary').click()
 
     def saved(self):
         return json.loads(self.page.evaluate('(key) => localStorage.getItem(key)', KEY))
@@ -83,11 +90,16 @@ class StudioSmoke(unittest.TestCase):
                 expect(self.page.locator('#hero-title')).to_be_visible()
                 self.page.get_by_role('link', name='Launch MONOMITH').click()
                 expect(self.page.locator('#title')).to_have_value('The Signal')
+                expect(self.page.locator('#writePanel')).to_be_visible()
+                self.mode('direct')
                 expect(self.page.locator('#board canvas')).to_be_visible()
                 self.assertEqual(self.page.url, self.origin + prefix + '/studio/')
                 expect(self.page.locator('#blocks .block')).to_have_count(4)
                 expect(self.page.locator('#shots button')).to_have_count(2)
                 expect(self.page.locator('#play')).to_be_enabled()
+                self.mode('sequence')
+                expect(self.page.locator('#sequencePanel')).to_be_visible()
+                self.mode('write')
                 self.page.locator('#addBlock').focus()
                 expect(self.page.locator('#addBlock')).to_be_focused()
         self.assert_clean()
@@ -97,7 +109,9 @@ class StudioSmoke(unittest.TestCase):
         self.page.locator('#title').fill('Synthetic continuity test')
         self.page.locator('#addBlock').click()
         self.page.locator('#blocks .selected textarea').fill('A new synthetic action.')
+        self.mode('write')
         self.page.locator('#addShot').click()
+        self.mode('sequence')
         self.page.locator('#addCue').click()
         before = self.saved()
         block = before['blocks'][-1]['id']
@@ -106,14 +120,19 @@ class StudioSmoke(unittest.TestCase):
         self.assertEqual(before['cues'][-1]['links'], [block])
         self.page.reload()
         expect(self.page.locator('#title')).to_have_value(before['title'])
+        self.mode('direct')
         self.page.locator('#shots button').last.click()
         self.page.get_by_role('button', name='↑ Shot', exact=True).click()
         self.assertEqual(self.saved()['shots'][1]['id'], shot)
+        self.mode('write')
+        self.page.locator('#blocks .block').last.locator('textarea').focus()
         self.page.locator('#blocks .block').last.get_by_role('button', name='Delete', exact=True).click()
         after = self.saved()
         self.assertEqual(after['shots'][1]['links'], [block])
         self.assertEqual(after['cues'][-1]['links'], [block])
+        self.mode('direct')
         expect(self.page.locator('#board .warn')).to_contain_text(block)
+        self.files()
         with self.page.expect_download() as download:
             self.page.locator('#export').click()
         self.assertEqual(json.loads(Path(download.value.path()).read_text()), after)
@@ -123,11 +142,13 @@ class StudioSmoke(unittest.TestCase):
         self.open_studio()
         self.page.locator('#title').fill('Synthetic backup')
         before = self.saved()
+        self.files()
         upload = self.page.locator('#import')
         upload.set_input_files({'name': 'bad.json', 'mimeType': 'application/json',
                                 'buffer': b'{"version":99}'})
         expect(self.page.locator('#status')).to_contain_text('Import rejected')
         self.assertEqual(self.saved(), before)
+        self.files()
         self.page.locator('#new').click()
         expect(self.page.locator('#title')).to_have_value('Untitled')
         upload.set_input_files({'name': 'backup.json', 'mimeType': 'application/json',
@@ -146,6 +167,7 @@ class StudioSmoke(unittest.TestCase):
         with self.page.expect_download() as download:
             self.page.locator('#rawRecovery').click()
         self.assertEqual(Path(download.value.path()).read_text(encoding='utf-8'), raw)
+        self.files()
         with self.page.expect_download() as draft:
             self.page.locator('#export').click()
         self.assertEqual(json.loads(Path(draft.value.path()).read_text())['title'], 'Synthetic recovery draft')
@@ -179,6 +201,7 @@ class StudioSmoke(unittest.TestCase):
         self.open_studio()
         self.page.locator('#title').fill('Synthetic fallback draft')
         candidate = {'version': 1, 'title': 'Synthetic repaired', 'blocks': [], 'shots': [], 'cues': []}
+        self.files()
         upload = self.page.locator('#import')
         payload = {'name': 'repair.json', 'mimeType': 'application/json', 'buffer': json.dumps(candidate).encode()}
         upload.set_input_files(payload)
@@ -190,6 +213,7 @@ class StudioSmoke(unittest.TestCase):
         expect(self.page.locator('#backupState')).to_contain_text('Original backup verified')
         upload.set_input_files(payload)
         expect(self.page.locator('#status')).to_contain_text('current unsaved draft')
+        self.files()
         with self.page.expect_download() as draft:
             self.page.locator('#export').click()
         verify.set_input_files(draft.value.path())
@@ -208,11 +232,13 @@ class StudioSmoke(unittest.TestCase):
             window.realSetItem = Storage.prototype.setItem;
             Storage.prototype.setItem = () => { throw new DOMException('Synthetic quota', 'QuotaExceededError') };
         }""")
+        self.files()
         self.page.locator('#new').click()
         expect(self.page.locator('#status')).to_contain_text('candidate could not be saved')
         expect(self.page.locator('#title')).to_have_value(before['title'])
         self.assertEqual(self.saved(), before)
         self.page.locator('#title').fill('Synthetic unsaved project')
+        self.files()
         self.page.locator('#new').click()
         expect(self.page.locator('#status')).to_contain_text('current unsaved draft')
         expect(self.page.locator('#title')).to_have_value('Synthetic unsaved project')
@@ -225,6 +251,7 @@ class StudioSmoke(unittest.TestCase):
 
     def test_raster_import_and_export_readiness(self):
         self.open_studio()
+        self.mode('direct')
         drawing = self.page.locator('#board input[type=file]')
         export = self.page.get_by_role('button', name='Export PNG', exact=True)
         for mime in ['image/png', 'image/jpeg', 'image/webp']:
@@ -246,6 +273,7 @@ class StudioSmoke(unittest.TestCase):
         expect(self.page.locator('#status')).to_contain_text('Image import rejected')
         self.assertEqual(self.saved(), before)
         # Delay the current frame's native decoder: PNG must not be offered early.
+        self.mode('direct')
         self.page.evaluate("""() => {
             const real=HTMLImageElement.prototype.decode;
             HTMLImageElement.prototype.decode=function(){
@@ -273,6 +301,7 @@ class StudioSmoke(unittest.TestCase):
         candidate = json.loads(json.dumps(before))
         candidate['title'] = 'Rejected replacement'
         candidate['shots'][0]['image'] = 'data:image/png;base64,AAAA'
+        self.files()
         self.page.locator('#import').set_input_files({'name': 'bad-raster.json', 'mimeType': 'application/json',
                                                      'buffer': json.dumps(candidate).encode()})
         expect(self.page.locator('#status')).to_contain_text('Import rejected')
@@ -283,6 +312,7 @@ class StudioSmoke(unittest.TestCase):
     def test_annotation_ownership_cancel_and_export_pixels(self):
         self.open_studio()
         self.page.locator('#title').fill('Synthetic annotation project')
+        self.mode('direct')
         canvas = self.page.locator('#board canvas')
         export = self.page.get_by_role('button', name='Export PNG', exact=True)
         url = self.page.evaluate("""() => {
@@ -347,6 +377,7 @@ class StudioSmoke(unittest.TestCase):
             const c=document.createElement('canvas');c.width=3;c.height=2;
             return c.toDataURL('image/png');
         }""")
+        self.mode('direct')
         self.page.evaluate("""() => {
             const real=HTMLImageElement.prototype.decode;
             HTMLImageElement.prototype.decode=function(){return new Promise((resolve,reject)=>{
@@ -377,9 +408,12 @@ class StudioSmoke(unittest.TestCase):
         self.page.locator('#title').fill('Synthetic history')
         original=self.saved()
         block=original['blocks'][1]['id']
+        self.mode('write')
+        self.page.locator('#blocks .block').nth(1).locator('textarea').focus()
         self.page.locator('#blocks .block').nth(1).get_by_role('button',name='Delete',exact=True).click()
         deleted=self.saved()
         self.assertEqual(deleted['shots'][0]['links'],[block])
+        self.mode('direct')
         expect(self.page.locator('#board .warn')).to_contain_text(block)
         undo.click()
         self.assertEqual(self.saved(),original)
@@ -387,6 +421,7 @@ class StudioSmoke(unittest.TestCase):
         redo.click()
         self.assertEqual(self.saved(),deleted)
         undo.click()
+        self.mode('write')
         self.page.locator('#addShot').click()
         expect(redo).to_be_disabled()
         linked=self.saved()
@@ -406,12 +441,14 @@ class StudioSmoke(unittest.TestCase):
         self.open_studio()
         undo,redo=self.page.locator('#undoEdit'),self.page.locator('#redoEdit')
         self.page.locator('#title').fill('Synthetic stored')
+        self.page.locator('#title').blur()
         before=self.saved()
         self.page.evaluate("""() => {
             window.realSetItem=Storage.prototype.setItem;
             Storage.prototype.setItem=()=>{throw new DOMException('Synthetic quota','QuotaExceededError')};
         }""")
         self.page.locator('#title').fill('Synthetic intermediate')
+        self.page.locator('#title').blur()
         self.page.locator('#title').fill('Synthetic unsaved')
         undo.click()
         expect(self.page.locator('#title')).to_have_value('Synthetic intermediate')
@@ -423,14 +460,110 @@ class StudioSmoke(unittest.TestCase):
         redo.click()
         expect(self.page.locator('#title')).to_have_value('Synthetic unsaved')
         self.assertEqual(self.saved()['title'],'Synthetic unsaved')
+        self.files()
         self.page.locator('#new').click()
         expect(self.page.locator('#title')).to_have_value('Untitled')
         expect(undo).to_be_disabled()
         expect(redo).to_be_disabled()
         self.assert_clean()
 
+    def test_typing_session_history_and_keyboard_scope(self):
+        self.open_studio()
+        title=self.page.locator('#title')
+        title.fill('')
+        title.press_sequentially('Synthetic title')
+        self.page.locator('.history-controls summary').click()
+        expect(self.page.locator('#historyState')).to_contain_text('1 undo')
+        self.assertEqual(self.saved()['title'],'Synthetic title')
+        self.page.locator('#undoEdit').focus()
+        self.page.keyboard.press('Control+z')
+        expect(title).to_have_value('The Signal')
+        self.page.keyboard.press('Control+Shift+z')
+        expect(title).to_have_value('Synthetic title')
+        title.fill('Second session')
+        title.blur()
+        self.page.locator('#undoEdit').click()
+        expect(title).to_have_value('Synthetic title')
+        self.assert_clean()
+
+    def test_explicit_shot_and_cue_relink(self):
+        self.open_studio()
+        self.page.locator('#title').fill('Synthetic relationship project')
+        before=self.saved()
+        old=before['blocks'][1]['id']
+        # Add the same unresolved identity to the cue, then delete the block.
+        self.page.locator('#blocks .block').nth(1).get_by_role('button',name='Select passage 2 action',exact=True).click()
+        self.mode('sequence')
+        self.page.get_by_role('button',name='Link selected block',exact=True).click()
+        self.mode('write')
+        self.page.locator('#blocks .block').nth(1).locator('textarea').focus()
+        self.page.locator('#blocks .block').nth(1).get_by_role('button',name='Delete',exact=True).click()
+        deleted=self.saved()
+        self.assertIn(old,deleted['shots'][0]['links']);self.assertIn(old,deleted['cues'][0]['links'])
+        self.mode('direct')
+        shot=self.page.locator('#board .repair');cue=self.page.locator('#cues .repair')
+        expect(shot.get_by_role('button',name='Relink',exact=True)).to_be_disabled()
+        shot.locator('select').select_option('b3')
+        shot.get_by_role('button',name='Relink',exact=True).click()
+        self.assertEqual(self.saved()['shots'][0]['links'],['b3'])
+        self.assertEqual(self.saved()['shots'][1]['links'],deleted['shots'][1]['links'])
+        self.mode('sequence')
+        cue.locator('select').select_option('b1')
+        cue.get_by_role('button',name='Relink',exact=True).click()
+        self.assertEqual(self.saved()['cues'][0]['links'],['b4','b1'])
+        self.page.locator('#undoEdit').click();self.page.locator('#undoEdit').click()
+        self.assertEqual(self.saved(),deleted)
+        self.assert_clean()
+
+    def test_creative_modes_link_navigation_and_focus(self):
+        self.open_studio()
+        self.page.locator('#title').fill('Synthetic atelier')
+        before = self.saved()
+        self.mode('structure')
+        expect(self.page.locator('#sceneCards .scene-card')).to_have_count(1)
+        expect(self.page.locator('#writePanel')).to_be_hidden()
+        self.page.get_by_role('button', name='Open scene').click()
+        expect(self.page.locator('#writePanel')).to_be_visible()
+        expect(self.page.locator('#blocks textarea').first).to_be_focused()
+        self.page.locator('#focusMode').click()
+        expect(self.page.locator('.navigator')).to_be_hidden()
+        self.page.locator('#focusMode').click()
+        expect(self.page.locator('.navigator')).to_be_visible()
+        self.page.locator('#blocks textarea').nth(1).focus()
+        expect(self.page.locator('#contextLinks button')).to_have_count(2)
+        self.page.locator('#contextLinks button').first.click()
+        expect(self.page.locator('#directPanel')).to_be_visible()
+        expect(self.page.locator('#board canvas')).to_be_visible()
+        self.page.locator('#contextLinks button').first.click()
+        expect(self.page.locator('#blocks textarea').nth(1)).to_be_focused()
+        self.mode('sequence')
+        expect(self.page.locator('#sequenceList button')).to_have_count(3)
+        self.assertEqual(self.saved(),before)
+        self.files()
+        self.page.locator('#import').focus()
+        expect(self.page.locator('#import')).to_be_focused()
+        self.assert_clean()
+
+    def test_new_scene_and_shot_round_trip_across_modes(self):
+        self.open_studio()
+        self.page.locator('#addScene').click()
+        self.page.locator('#blocks .selected textarea').fill('INT. STUDIO - DAY')
+        self.mode('structure')
+        expect(self.page.locator('#sceneCards .scene-card')).to_have_count(2)
+        self.page.get_by_role('button',name='Open scene').last.click()
+        self.page.locator('#addShot').click()
+        expect(self.page.locator('#directPanel')).to_be_visible()
+        project=self.saved()
+        self.assertEqual(project['shots'][-1]['links'],[project['blocks'][-1]['id']])
+        self.page.reload()
+        self.mode('structure')
+        expect(self.page.locator('#sceneCards .scene-card')).to_have_count(2)
+        self.assertEqual(self.saved(),project)
+        self.assert_clean()
+
     def test_picture_seek_and_png(self):
         self.open_studio()
+        self.mode('sequence')
         self.page.locator('#timeline .track').first.get_by_role('button', name='Light').click()
         expect(self.page.locator('#shots .selected')).to_contain_text('Light')
         expect(self.page.locator('#time')).to_have_text('4.0 s')

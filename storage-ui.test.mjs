@@ -38,7 +38,7 @@ async function boot(raw, run) {
     const e=id=>elements.get(id), edit=title=>{e('title').value=title;e('title').oninput()};
     const unload=()=>{let prevented=false;events.get('beforeunload')({preventDefault(){prevented=true}});return prevented};
     const pick=(id,text,size=Buffer.byteLength(text))=>{e(id).files=[{size,text:async()=>text}];return e(id).onchange()};
-    await run({e,edit,unload,downloads,pick,read:()=>raw,fail:value=>{fail=value},approve:value=>{approved=value}});
+    await run({e,edit,unload,downloads,pick,events,read:()=>raw,fail:value=>{fail=value},approve:value=>{approved=value}});
   } finally {
     URL.createObjectURL=oldCreate; URL.revokeObjectURL=oldRevoke;
     for (const [key,desc] of Object.entries(previous)) {if(desc)Object.defineProperty(globalThis,key,desc);else delete globalThis[key]}
@@ -129,7 +129,7 @@ test('asynchronous import cannot replace edits or a newer replacement', async ()
 
 test('app transient ink never enters a concurrent save and stale frame export is suppressed', async () => {
   await boot(JSON.stringify(sample()), async ({e,edit,read,downloads,unload})=>{
-    const canvas=e('board').children.find(x=>x.tag==='canvas');
+    e('modeDirect').click();const canvas=e('board').children.find(x=>x.tag==='canvas');
     const button=e('board').children.flatMap(x=>x.children).find(x=>x.textContent==='Export PNG');
     const send=(kind,id=1,x=50)=>canvas['onpointer'+kind]({pointerId:id,clientX:x,clientY:50,button:0,isPrimary:true,preventDefault(){}});
     let callback;canvas.toBlob=fn=>{callback=fn};
@@ -174,7 +174,7 @@ test('undo remains available for unsaved drafts and retry does not erase the red
 
 test('history resets only on successful replacement and cannot commit while ink is active', async () => {
   await boot(JSON.stringify(sample()), async ({e,edit,read,pick,fail})=>{
-    edit('Synthetic prior');const canvas=e('board').children.find(x=>x.tag==='canvas');
+    edit('Synthetic prior');e('modeDirect').click();const canvas=e('board').children.find(x=>x.tag==='canvas');
     canvas.onpointerdown({pointerId:1,clientX:50,clientY:50,button:0,isPrimary:true,preventDefault(){}});
     assert.equal(e('undoEdit').disabled,true);e('undoEdit').click();assert.equal(e('title').value,'Synthetic prior');
     canvas.onpointercancel({pointerId:1});assert.equal(e('undoEdit').disabled,false);
@@ -182,5 +182,50 @@ test('history resets only on successful replacement and cannot commit while ink 
     fail(false);await pick('import',JSON.stringify({...sample(),title:'Replacement'}));
     assert.equal(JSON.parse(read()).title,'Replacement');assert.equal(e('undoEdit').disabled,true);assert.equal(e('redoEdit').disabled,true);
     edit('After replacement');e('undoEdit').click();assert.equal(JSON.parse(read()).title,'Replacement');assert.equal(e('undoEdit').disabled,true);
+  });
+});
+
+
+test('focused typing coalesces while persisting every edit; workspace shortcuts respect native text controls',async()=>{
+  await boot(JSON.stringify(sample()),async({e,edit,read,events})=>{
+    const title=e('title');title.onfocus();edit('A');assert.equal(JSON.parse(read()).title,'A');edit('AB');edit('ABC');
+    assert.match(e('historyState').textContent,/1 undo/);title.onblur();
+    const key=(k,extra={})=>{let prevented=false;events.get('keydown')({key:k,ctrlKey:true,preventDefault(){prevented=true},...extra});return prevented};
+    assert.equal(key('z',{target:{closest:()=>true}}),false);assert.equal(JSON.parse(read()).title,'ABC');
+    assert.equal(key('z',{isComposing:true}),false);assert.equal(key('z'),true);assert.equal(JSON.parse(read()).title,'The Signal');
+    assert.equal(key('Z',{shiftKey:true}),true);assert.equal(JSON.parse(read()).title,'ABC');
+    title.onfocus();edit('Next session');title.onblur();assert.equal(key('z'),true);assert.equal(JSON.parse(read()).title,'ABC');
+    assert.equal(key('y'),true);assert.equal(JSON.parse(read()).title,'Next session');
+  });
+});
+test('shot and cue repair controls perform explicit, independently reversible relinks',async()=>{
+  const p=sample();p.blocks=p.blocks.filter(b=>b.id!=='b2');p.cues[0].links=['b2','b4'];
+  await boot(JSON.stringify(p),async({e,read})=>{
+    function find(node,pred){if(pred(node))return node;for(const child of node.children||[]){const hit=find(child,pred);if(hit)return hit}}
+    function relink(root,target){const row=find(root,x=>x.className==='warn repair');assert.ok(row);const select=row.children.find(x=>x.tag==='select');const button=row.children.find(x=>x.textContent==='Relink');assert.equal(button.disabled,true);select.value=target;select.onchange();assert.equal(button.disabled,false);button.click()}
+    relink(e('board'),'b3');assert.deepEqual(JSON.parse(read()).shots[0].links,['b3']);assert.deepEqual(JSON.parse(read()).shots[1].links,['b2']);
+    relink(e('cues'),'b1');assert.deepEqual(JSON.parse(read()).cues[0].links,['b1','b4']);
+    e('undoEdit').click();assert.deepEqual(JSON.parse(read()).cues[0].links,['b2','b4']);e('undoEdit').click();assert.deepEqual(JSON.parse(read()),p);
+    e('redoEdit').click();e('redoEdit').click();assert.deepEqual(JSON.parse(read()).shots[0].links,['b3']);assert.deepEqual(JSON.parse(read()).cues[0].links,['b1','b4']);
+  });
+});
+
+
+test('four creative modes and focus writing do not change stored data or create history',async()=>{
+  await boot(JSON.stringify(sample()),async({e,read})=>{
+    const raw=read();assert.equal(e('writePanel').hidden,false);assert.equal(e('directPanel').hidden,true);
+    e('modeStructure').click();assert.equal(e('structurePanel').hidden,false);assert.equal(e('writePanel').hidden,true);assert.equal(e('sceneCards').children.length,1);
+    e('modeDirect').click();assert.equal(e('directPanel').hidden,false);assert.equal(e('sequencePanel').hidden,true);
+    e('modeSequence').click();assert.equal(e('directPanel').hidden,false);assert.equal(e('sequencePanel').hidden,false);assert.equal(e('sequenceList').children.length,3);
+    e('modeWrite').click();e('focusMode').click();assert.equal(e('focusMode').textContent,'Exit focus writing');e('focusMode').click();
+    assert.equal(e('writePanel').hidden,false);assert.equal(e('undoEdit').disabled,true);assert.equal(read(),raw);
+  });
+});
+test('new scene and linked shot stay in the same v1 document across modes',async()=>{
+  await boot(JSON.stringify(sample()),async({e,read})=>{
+    e('addScene').click();const scene=JSON.parse(read()).blocks.at(-1);assert.equal(scene.type,'heading');
+    e('modeStructure').click();assert.equal(e('sceneCards').children.length,2);e('modeWrite').click();e('addShot').click();
+    const p=JSON.parse(read());assert.equal(p.version,1);assert.deepEqual(p.shots.at(-1).links,[scene.id]);assert.equal(e('directPanel').hidden,false);assert.equal(e('writePanel').hidden,true);
+    e('undoEdit').click();assert.equal(JSON.parse(read()).shots.length,2);assert.equal(JSON.parse(read()).blocks.at(-1).id,scene.id);
   });
 });

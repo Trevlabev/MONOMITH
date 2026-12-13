@@ -40,3 +40,24 @@ test('invalid states and project replacement reset history rather than resurrect
   newProject.title='New revision';h.record(newProject);assert.equal(h.undo().title,'New');assert.equal(h.undo(),null);
   assert.throws(()=>createHistory(sample(),{maxStates:0}));
 });
+
+
+test('typing session coalesces revisions; distinct fields and discrete edits keep boundaries',()=>{
+  const p=sample(),h=createHistory(p),g=Symbol('field'),other=Symbol('field');
+  for(const title of ['S','Sy','Synthetic']){p.title=title;h.record(p,g)}
+  assert.equal(h.info().undo,1);p.blocks[0].text='Another field';h.record(p,other);
+  p.shots[0].duration=9;h.record(p);assert.equal(h.info().undo,3);
+  assert.equal(h.undo().shots[0].duration,4);assert.equal(h.undo().blocks[0].text,sample().blocks[0].text);assert.equal(h.undo().title,'The Signal');
+  assert.equal(h.redo().title,'Synthetic');assert.equal(h.redo().blocks[0].text,'Another field');assert.equal(h.redo().shots[0].duration,9);
+});
+test('coalescence returning to baseline drops the no-op state without losing earlier history',()=>{
+  const p=sample(),h=createHistory(p),g=Symbol();p.title='Discrete';h.record(p);
+  const previous=h.info().bytes;p.title='Temporary';h.record(p,g);p.title='Discrete';h.record(p,g);
+  assert.equal(h.info().undo,1);assert.equal(h.info().bytes,previous);assert.equal(h.undo().title,'The Signal');
+  const redo=h.redo();assert.equal(redo.title,'Discrete');redo.title='New';h.record(redo,g);assert.equal(h.undo().title,'Discrete');
+});
+test('coalescing cannot overwrite history after traversal and remains bounded',()=>{
+  const p=sample(),h=createHistory(p,{maxStates:3,maxBytes:100000}),g=Symbol();p.title='A';h.record(p,g);p.title='AB';h.record(p,g);
+  const base=h.undo();base.title='Branch';h.record(base,g);assert.equal(h.info().undo,1);assert.equal(h.redo(),null);assert.equal(h.undo().title,'The Signal');
+  const short=createHistory(p,{maxStates:1,maxBytes:100000});p.title='ABC';short.record(p,g);p.title='ABCD';short.record(p,g);assert.equal(short.info().undo,0);assert.ok(short.info().bytes<100000);
+});

@@ -16,3 +16,5 @@ Existing linked screenplay/storyboard, picture timeline, audio cue metadata, ras
 - MON-03C2: pointer-owned transient ink, cancellation, concurrent-save isolation and stale export suppression; 35 Node and four static groups pass locally. Added two native browser tests for pixel fidelity and stale callbacks; CI pending. MON-03C1 CI-qualified.
 
 - MON-04A: bounded session-wide undo/redo controls, protected redo branches, preserved IDs/links/artwork and dirty-draft handling. 44 Node and four static groups pass locally; two new browser groups pending CI. MON-03C2 CI-qualified.
+
+- Creative Atelier development preview: four-mode workspace, focus writing, derived scene outline and cards, linked cross-navigation, chronological sequence list, grouped writing history, explicit relationship repairs, accessible controls, cinematic editorial styling and matching product landing. 56 Node and four static groups passed locally; native browser qualification pending. No schema or storage-key changes. MON-04A CI-qualified.
