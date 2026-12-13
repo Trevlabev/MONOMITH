@@ -280,6 +280,96 @@ class StudioSmoke(unittest.TestCase):
         self.assertEqual(self.saved(), before)
         self.assert_clean()
 
+    def test_annotation_ownership_cancel_and_export_pixels(self):
+        self.open_studio()
+        self.page.locator('#title').fill('Synthetic annotation project')
+        canvas = self.page.locator('#board canvas')
+        export = self.page.get_by_role('button', name='Export PNG', exact=True)
+        url = self.page.evaluate("""() => {
+            const c=document.createElement('canvas');c.width=12;c.height=5;
+            const g=c.getContext('2d');g.fillStyle='#00a050';g.fillRect(0,0,12,5);
+            return c.toDataURL('image/png');
+        }""")
+        self.page.locator('#board input[type=file]').set_input_files({
+            'name':'synthetic.png','mimeType':'image/png','buffer':base64.b64decode(url.split(',')[1])})
+        self.page.wait_for_function('([key,url]) => JSON.parse(localStorage.getItem(key)).shots[0].image === url', arg=[KEY,url])
+        expect(export).to_be_enabled()
+        before = self.saved()
+        canvas.scroll_into_view_if_needed()
+        r = canvas.bounding_box()
+        x,y = r['x']+r['width']*.25,r['y']+r['height']*.5
+        self.page.mouse.move(x,y)
+        self.page.mouse.down()
+        self.page.mouse.move(r['x']+r['width']*.75,y,steps=5)
+        expect(export).to_be_disabled()
+        self.assertEqual(self.saved(),before)
+        canvas.dispatch_event('pointerup',{'pointerId':99,'pointerType':'touch','isPrimary':False})
+        expect(export).to_be_disabled()
+        self.page.keyboard.press('Escape')
+        self.page.mouse.up()
+        expect(export).to_be_enabled()
+        self.assertEqual(self.saved(),before)
+        self.page.mouse.move(x,y)
+        self.page.mouse.down()
+        self.page.mouse.move(r['x']+r['width']*.75,y,steps=5)
+        self.page.mouse.up()
+        expect(export).to_be_enabled()
+        after=self.saved()
+        self.assertEqual(after['shots'][0]['image'],url)
+        self.assertEqual(len(after['shots'][0]['strokes']),1)
+        with self.page.expect_download() as download:
+            export.click()
+        png_url='data:image/png;base64,'+base64.b64encode(Path(download.value.path()).read_bytes()).decode()
+        pixels=self.page.evaluate("""async url=>{
+            const im=new Image();im.src=url;await im.decode();
+            const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;
+            const g=c.getContext('2d');g.drawImage(im,0,0);
+            const live=document.querySelector('#board canvas').getContext('2d');
+            const a=g.getImageData(0,0,c.width,c.height).data,b=live.getImageData(0,0,c.width,c.height).data;
+            return {width:c.width,height:c.height,ink:Array.from({length:11},(_,i)=>[...g.getImageData(480,195+i,1,1).data]),
+                    art:[...g.getImageData(480,100,1,1).data],equal:a.every((x,i)=>x===b[i])};
+        }""",png_url)
+        self.assertEqual((pixels['width'],pixels['height']),(960,400))
+        self.assertEqual(pixels['art'],[0,160,80,255])
+        self.assertIn([231,76,83,255],pixels['ink'])
+        self.assertTrue(pixels['equal'])
+        self.page.get_by_role('button',name='Undo ink',exact=True).click()
+        expect(export).to_be_enabled()
+        self.assertEqual(self.saved()['shots'][0]['strokes'],[])
+        self.assertEqual(self.saved()['shots'][0]['image'],url)
+        self.assert_clean()
+
+    def test_stale_image_import_and_export_callbacks(self):
+        self.open_studio()
+        self.page.locator('#title').fill('Synthetic stale callback project')
+        before=self.saved()
+        url=self.page.evaluate("""() => {
+            const c=document.createElement('canvas');c.width=3;c.height=2;
+            return c.toDataURL('image/png');
+        }""")
+        self.page.evaluate("""() => {
+            const real=HTMLImageElement.prototype.decode;
+            HTMLImageElement.prototype.decode=function(){return new Promise((resolve,reject)=>{
+                window.releaseDecode=()=>{HTMLImageElement.prototype.decode=real;return real.call(this).then(resolve,reject)};
+            })};
+        }""")
+        self.page.locator('#board input[type=file]').set_input_files({
+            'name':'synthetic.png','mimeType':'image/png','buffer':base64.b64decode(url.split(',')[1])})
+        self.page.wait_for_function('typeof window.releaseDecode === "function"')
+        self.page.locator('#shots button').last.click()
+        self.page.evaluate('async () => {await window.releaseDecode();await new Promise(requestAnimationFrame)}')
+        self.assertEqual(self.saved(),before)
+        self.page.evaluate("""() => {
+            window.downloadClicks=0;HTMLAnchorElement.prototype.click=()=>window.downloadClicks++;
+            HTMLCanvasElement.prototype.toBlob=function(cb){window.releaseExport=()=>cb(new Blob(['synthetic']))};
+        }""")
+        self.page.get_by_role('button',name='Export PNG',exact=True).click()
+        self.page.locator('#shots button').first.click()
+        self.page.evaluate('() => window.releaseExport()')
+        self.assertEqual(self.page.evaluate('window.downloadClicks'),0)
+        self.assertEqual(self.saved(),before)
+        self.assert_clean()
+
     def test_picture_seek_and_png(self):
         self.open_studio()
         self.page.locator('#timeline .track').first.get_by_role('button', name='Light').click()

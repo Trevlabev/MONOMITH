@@ -12,3 +12,5 @@ Existing linked screenplay/storyboard, picture timeline, audio cue metadata, ras
 - MON-03B: guarded new/import replacement, exact local backup verification for recovery and dirty drafts, explicit restore, save-before-swap, stale JSON read protection; 24 Node groups and four static groups pass locally. MON-03A CI-qualified; two new browser tests pending CI.
 
 - MON-03C1: shared raster validation for direct/embedded artwork, exact bytes, pre/post-decode bounds, stale callback guards and render-ready PNG export. 30 Node and four static groups pass locally; native browser regression pending. MON-03B CI-qualified.
+
+- MON-03C2: pointer-owned transient ink, cancellation, concurrent-save isolation and stale export suppression; 35 Node and four static groups pass locally. Added two native browser tests for pixel fidelity and stale callbacks; CI pending. MON-03C1 CI-qualified.

@@ -9,10 +9,13 @@ import {PROJECT_KEY} from './storage.js';
 async function boot(raw, run) {
   const ids = [...readFileSync(new URL('./studio/index.html', import.meta.url), 'utf8').matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   const elements = new Map();
-  function element() {
-    return {textContent:'', value:'', hidden:false, children:[], dataset:{}, style:{},
+  function element(tag) {
+    let captured=null;
+    return {tag,isConnected:true,textContent:'', value:'', hidden:false, children:[], dataset:{}, style:{},
       classList:{toggle(){}}, append(...children){this.children.push(...children)},
-      replaceChildren(...children){this.children=children}, setAttribute(){}, click(){this.onclick?.()},
+      replaceChildren(...children){for(const child of this.children)child.isConnected=false;this.children=children}, setAttribute(){}, click(){this.onclick?.()},
+      getBoundingClientRect(){return {left:0,top:0,width:100,height:100}},
+      setPointerCapture(id){captured=id},hasPointerCapture(id){return captured===id},releasePointerCapture(){captured=null},
       getContext(){return new Proxy({}, {get:()=>()=>{}})}};
   }
   for (const id of ids) elements.set(id, element());
@@ -120,5 +123,25 @@ test('asynchronous import cannot replace edits or a newer replacement', async ()
     const b=pending(); await pick('import',JSON.stringify({...sample(),title:'Newer import'}));
     b.resolve(JSON.stringify(sample())); await b.task; assert.equal(JSON.parse(read()).title,'Newer import');
     const c=pending(); e('new').click(); c.resolve(JSON.stringify(sample())); await c.task; assert.equal(JSON.parse(read()).title,'Untitled');
+  });
+});
+
+
+test('app transient ink never enters a concurrent save and stale frame export is suppressed', async () => {
+  await boot(JSON.stringify(sample()), async ({e,edit,read,downloads,unload})=>{
+    const canvas=e('board').children.find(x=>x.tag==='canvas');
+    const button=e('board').children.flatMap(x=>x.children).find(x=>x.textContent==='Export PNG');
+    const send=(kind,id=1,x=50)=>canvas['onpointer'+kind]({pointerId:id,clientX:x,clientY:50,button:0,isPrimary:true,preventDefault(){}});
+    let callback;canvas.toBlob=fn=>{callback=fn};
+    button.click();assert.equal(typeof callback,'function');
+    send('down');send('move',1,70);assert.equal(button.disabled,true);assert.equal(unload(),true);
+    edit('Concurrent synthetic edit');assert.deepEqual(JSON.parse(read()).shots[0].strokes,[]);
+    send('up',2);assert.equal(button.disabled,true);
+    send('cancel');assert.equal(button.disabled,false);assert.equal(unload(),false);
+    callback(new Blob(['stale']));assert.equal(downloads.length,0);
+    send('down');send('up',1,75);assert.equal(button.disabled,false);
+    assert.deepEqual(JSON.parse(read()).shots[0].strokes,[{color:'#e74c53',points:[[.5,.5],[.75,.5]]}]);
+    send('down');e('shots').children[1].click();send('up');
+    assert.equal(JSON.parse(read()).shots[0].strokes.length,1);assert.deepEqual(JSON.parse(read()).shots[1].strokes,[]);
   });
 });
