@@ -7,8 +7,8 @@ Adopted December 12, 2026 from the project handoff MON-00–19. Dependencies are
 | MON-00 | — | Governance/baseline recorded; external source gaps open | Inventory, reconcile requirements, canonical records, baseline evidence | A |
 | MON-01 | 00 | Partial: static routes passed; live inspection blocked | Root/studio subpath, modules/assets, revision marker, existing Pages only; verify both live routes | A/C provider |
 | MON-02 | 00 | CI qualified: baseline 9 domain, 4 static, 4 browser groups | Domain, links, timing, persistence/import/export, responsive browser smoke; justified ordinary CI only | A |
-| MON-03 | 02 | Partial: MON-03A/B/C1 CI-qualified; MON-03C2 locally tested, CI pending | Recover invalid raw saves, dirty status, validate before replace, quota backup, stale decode/export, bounds/cancel; no loss on rejected input | A |
-| MON-04 | 03 | Planned | Domain commands, undo/redo, deletion/relink and revisions; IDs preserved | A |
+| MON-03 | 02 | CI-qualified: MON-03A/B/C1/C2; multitab transaction deferred to MON-05 | Recover invalid raw saves, dirty status, validate before replace, quota backup, stale decode/export, bounds/cancel; no loss on rejected input | A |
+| MON-04 | 03 | Partial: MON-04A bounded session undo/redo locally tested; CI pending | Domain commands, undo/redo, deletion/relink and revisions; IDs preserved | A |
 | MON-05 | 04 | Planned | Multi-project library, binary assets, versioned migration/portable package; legacy round-trip, interrupted transaction, quota and concurrency | B |
 | MON-06 | 04 | Planned | Responsive workbench, navigation, keyboard/touch, focus and accessible states; desktop 1366x900/tablet 820x1180/phone 390x844 | A |
 | MON-07 | 04,06 | Planned | Scene grouping, outline/search, semantic script editing, Fountain and print; documented grammar, loss/fidelity tests | A |
@@ -25,4 +25,4 @@ Adopted December 12, 2026 from the project handoff MON-00–19. Dependencies are
 | MON-18 | 09,11,13,14 | Planned | Independent integrated alpha audit, onboarding, performance/resource budgets, rollback, accessibility and creator packet; release approval separate | A/C |
 | MON-19 | 18 | Deferred | Optional AI, Lorelock/Proofline and collaboration design proposals; separate privacy/cost/permission approval before implementation | C |
 
-Next independent increment: Qualify MON-03C2 browser tests in CI; then MON-04 reversible commands. MON-03 remains incomplete until C2 passes. Atomic multi-tab transactions remain MON-05. MON-01 live verification remains open. Do not represent tests added as executed until evidence exists. Update this table, not the historical handoff.
+Next independent increment: Qualify MON-04A in CI, then MON-04B semantic command boundaries, typing coalescence and keyboard/focus behavior; MON-04C explicit relationship repair and MON-04D revision controls. Atomic multi-tab transactions remain MON-05. MON-01 live verification remains open. Do not represent tests added as executed until evidence exists. Update this table, not the historical handoff.

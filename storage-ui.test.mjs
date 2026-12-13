@@ -145,3 +145,42 @@ test('app transient ink never enters a concurrent save and stale frame export is
     assert.equal(JSON.parse(read()).shots[0].strokes.length,1);assert.deepEqual(JSON.parse(read()).shots[1].strokes,[]);
   });
 });
+
+
+test('workspace undo and redo restore persisted edits across project title and linked shot creation', async () => {
+  await boot(JSON.stringify(sample()), async ({e,edit,read})=>{
+    const original=JSON.parse(read());
+    assert.equal(e('undoEdit').disabled,true);assert.equal(e('redoEdit').disabled,true);
+    edit('Synthetic title');const titled=JSON.parse(read());e('addShot').click();const linked=JSON.parse(read());
+    assert.equal(linked.shots.length,3);assert.deepEqual(linked.shots[2].links,['b1']);
+    e('undoEdit').click();assert.deepEqual(JSON.parse(read()),titled);
+    e('undoEdit').click();assert.deepEqual(JSON.parse(read()),original);
+    assert.equal(e('undoEdit').disabled,true);assert.equal(e('title').value,original.title);
+    e('redoEdit').click();e('redoEdit').click();assert.deepEqual(JSON.parse(read()),linked);
+    assert.equal(e('redoEdit').disabled,true);e('undoEdit').click();edit('New branch');assert.equal(e('redoEdit').disabled,true);
+  });
+});
+
+test('undo remains available for unsaved drafts and retry does not erase the redo branch', async () => {
+  await boot(JSON.stringify(sample()), async ({e,edit,read,fail,unload})=>{
+    fail(true);edit('Synthetic intermediate');edit('Synthetic unsaved');assert.equal(e('undoEdit').disabled,false);
+    e('undoEdit').click();assert.equal(e('title').value,'Synthetic intermediate');assert.equal(e('redoEdit').disabled,false);
+    assert.equal(unload(),true);fail(false);e('retrySave').click();assert.equal(e('redoEdit').disabled,false);
+    e('redoEdit').click();assert.equal(JSON.parse(read()).title,'Synthetic unsaved');assert.equal(unload(),false);
+    e('undoEdit').click();e('undoEdit').click();assert.equal(JSON.parse(read()).title,'The Signal');
+    fail(true);edit('Unsaved again');e('undoEdit').click();assert.equal(unload(),false);assert.equal(e('retrySave').hidden,true);
+  });
+});
+
+test('history resets only on successful replacement and cannot commit while ink is active', async () => {
+  await boot(JSON.stringify(sample()), async ({e,edit,read,pick,fail})=>{
+    edit('Synthetic prior');const canvas=e('board').children.find(x=>x.tag==='canvas');
+    canvas.onpointerdown({pointerId:1,clientX:50,clientY:50,button:0,isPrimary:true,preventDefault(){}});
+    assert.equal(e('undoEdit').disabled,true);e('undoEdit').click();assert.equal(e('title').value,'Synthetic prior');
+    canvas.onpointercancel({pointerId:1});assert.equal(e('undoEdit').disabled,false);
+    fail(true);e('new').click();assert.equal(e('undoEdit').disabled,false);assert.equal(e('title').value,'Synthetic prior');
+    fail(false);await pick('import',JSON.stringify({...sample(),title:'Replacement'}));
+    assert.equal(JSON.parse(read()).title,'Replacement');assert.equal(e('undoEdit').disabled,true);assert.equal(e('redoEdit').disabled,true);
+    edit('After replacement');e('undoEdit').click();assert.equal(JSON.parse(read()).title,'Replacement');assert.equal(e('undoEdit').disabled,true);
+  });
+});
