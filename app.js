@@ -3,16 +3,56 @@ import {openProjectStorage} from './storage.js';
 const $=id=>document.getElementById(id),uid=()=>crypto.randomUUID?.()||('id-'+Date.now()+'-'+Math.random());
 const storage=openProjectStorage(()=>localStorage);
 let p=storage.project,block,shot,cursor=0,timer=null,epoch=0,dirty=false;
+let saveState=storage.state, editEpoch=0, replaceEpoch=0, verifyEpoch=0;
+let verifiedOriginal=null,verifiedDraft=null;
 const status=t=>$('status').textContent=t;
-const saveMessages={draft:'Sample workspace — not saved yet',saved:'Saved locally',recovery:'Recovery mode — original saved data preserved; edits are not saved. Export both files.',unavailable:'Storage unavailable — edits are not saved. Export JSON and reload.',conflict:'Saved data changed elsewhere — export your draft and reload; local saving stopped.',invalid:'Unsaved — project validation failed. Export JSON for recovery.', 'write-failed':'Unsaved — local storage full or unavailable. Export JSON or retry saving.'};
-function showSave(state){$('saveState').textContent=saveMessages[state];$('saveState').classList.toggle('warn',state!=='saved'&&state!=='draft');$('retrySave').hidden=state!=='write-failed';}
+const saveMessages={draft:'Sample workspace — not saved yet',saved:'Saved locally',recovery:'Recovery mode — original saved data preserved; edits are not saved. Export and verify original before importing a repaired project.',unavailable:'Storage unavailable — edits are not saved. Export JSON and reload.',conflict:'Saved data changed elsewhere — export your draft and reload; local saving stopped.',invalid:'Unsaved — project validation failed. Export JSON for recovery.', 'write-failed':'Unsaved — local storage full or unavailable. Export JSON or retry saving.'};
+const draftText=()=>JSON.stringify(p,null,2);
+function showBackup(){
+  const recovery=saveState==='recovery';
+  $('backupTools').hidden=!dirty&&!recovery;
+  $('backupState').textContent=[recovery?(verifiedOriginal!==null?'Original backup verified.':'Export original saved data, then verify that file.'):null,dirty?(verifiedDraft!==null?'Draft backup verified.':'Export JSON, then verify that file before replacing unsaved edits.'):null].filter(Boolean).join(' ');
+}
+function showSave(state){saveState=state;$('saveState').textContent=saveMessages[state];$('saveState').classList.toggle('warn',state!=='saved'&&state!=='draft');$('retrySave').hidden=state!=='write-failed';showBackup()}
 showSave(storage.state);
 $('rawRecovery').hidden=storage.recoveryRaw===null;
 $('rawRecovery').onclick=()=>{if(storage.recoveryRaw!==null)dl('monomith-original-save.txt',new Blob([storage.recoveryRaw],{type:'text/plain;charset=utf-8'}))};
 $('retrySave').onclick=()=>save();
+$('verifyBackup').onchange=async()=>{
+  const f=$('verifyBackup').files[0];$('verifyBackup').value='';if(!f)return;
+  const ticket=++verifyEpoch;
+  try{
+    if(f.size>24000000)throw Error('Backup file too large');
+    const raw=await f.text();if(ticket!==verifyEpoch)return;
+    let matched=false;
+    if(saveState==='recovery'&&raw===storage.recoveryRaw){verifiedOriginal=raw;matched=true}
+    if(dirty&&raw===draftText()){verifiedDraft=raw;matched=true}
+    if(!matched)throw Error('File does not exactly match the original save or current draft');
+    showBackup();status('Backup file verified locally');
+  }catch(e){if(ticket===verifyEpoch)status('Backup verification rejected: '+e.message)}
+};
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue=''}});
 block=p.blocks[0]?.id;shot=p.shots[0]?.id;
-function save(){const state=storage.save(p);dirty=state!=='saved';showSave(state);status(state==='saved'?'Saved locally':'Draft remains in memory — export JSON')}
+function save(){editEpoch++;verifiedDraft=null;const state=storage.save(p);dirty=state!=='saved';showSave(state);status(state==='saved'?'Saved locally':'Draft remains in memory — export JSON')}
+function replaceProject(candidate,kind){
+  if(!valid(candidate)){status('Replacement rejected: invalid project');return false}
+  const recovering=saveState==='recovery';
+  if(recovering&&(kind!=='import'||verifiedOriginal===null)){
+    status('Replacement blocked: verify the original recovery file, then import a repaired project.');return false;
+  }
+  if(dirty&&verifiedDraft!==draftText()){
+    verifiedDraft=null;showBackup();status('Replacement blocked: export and verify the current unsaved draft.');return false;
+  }
+  const prompt=recovering?'Restore this project using your verified original backup?':kind==='new'?'Create empty project? Export a backup first.':'Replace workspace? Export a backup first.';
+  if(!confirm(prompt+(dirty?' Your verified draft file will be needed to restore unsaved edits.':'')))return false;
+  const state=recovering?storage.restore(candidate,verifiedOriginal):storage.save(candidate);
+  if(state!=='saved'){
+    if(state==='conflict'){dirty=true;showSave(state)}
+    status('Replacement rejected: '+(state==='write-failed'?'candidate could not be saved.':saveMessages[state])+ ' Current workspace retained.');return false;
+  }
+  p=candidate;block=p.blocks[0]?.id;shot=p.shots[0]?.id;cursor=0;
+  editEpoch++;verifyEpoch++;verifiedDraft=null;verifiedOriginal=null;dirty=false;showSave('saved');status('Saved locally');render();return true;
+}
 function el(tag,t,cls){const x=document.createElement(tag);if(t!==undefined)x.textContent=t;if(cls)x.className=cls;return x}
 function btn(t,fn){const b=el('button',t);b.type='button';b.onclick=fn;return b}
 function label(t,x){const l=el('label',t);l.append(x);return l}
@@ -29,4 +69,17 @@ function total(){return Math.max(.1,...timing(p.shots).map(x=>x.end),...p.cues.m
 function seek(t){cursor=Math.max(0,Math.min(total(),t));$('scrub').value=cursor;$('time').value=cursor.toFixed(1)+' s';document.querySelectorAll('.head').forEach(e=>e.style.left=cursor/total()*100+'%');const a=timing(p.shots).find(x=>cursor>=x.start&&cursor<x.end);if(a&&a.id!==shot){shot=a.id;board()}}
 function sequence(){const root=$('timeline'),cr=$('cues');root.replaceChildren();cr.replaceChildren();const max=total();$('scrub').max=max;cursor=Math.min(cursor,max);for(const [name,items,audio] of [['Picture',timing(p.shots).map((x,i)=>({...x,title:p.shots[i].title})),false],['Audio cues',p.cues.map(x=>({...x,end:x.start+x.duration})),true]]){root.append(el('small',name));const tr=el('div',undefined,'track');for(const x of items){const b=btn(x.title,()=>{stop();seek(x.start);if(!audio){shot=x.id;board()}});b.className='clip'+(audio?' audio':'');b.title=x.title+' · '+x.start+'–'+x.end+' s';b.style.left=x.start/max*100+'%';b.style.width=(x.end-x.start)/max*100+'%';tr.append(b)}const head=el('div',undefined,'head');tr.append(head);root.append(tr)}for(const a of p.cues){const row=el('div',undefined,'cue');function number(k,v,min,max){if(+v>=min&&+v<=max){a[k]=+v;changed()}else sequence()}row.append(label('Cue',input(a.title,'text',v=>{a.title=v;changed()},{maxLength:200})),label('Start',input(a.start,'number',v=>number('start',v,0,120000),{min:0,step:.1})),label('Duration',input(a.duration,'number',v=>number('duration',v,.1,600),{min:.1,step:.1})),btn('Link selected block',()=>{if(block&&!a.links.includes(block)&&a.links.length<200){a.links.push(block);changed()}}),el('small',a.links.length+' links / '+missing(p,a.links).length+' unresolved'),btn('Clear links',()=>{a.links=[];changed()}),btn('Delete',()=>{p.cues=p.cues.filter(x=>x!==a);changed()}));cr.append(row)}$('scrub').value=cursor;$('time').value=cursor.toFixed(1)+' s';document.querySelectorAll('.head').forEach(e=>e.style.left=cursor/max*100+'%')}
 function render(){stop();$('title').value=p.title;script();board();sequence()}
-$('title').oninput=()=>{p.title=$('title').value;save()};$('addBlock').onclick=()=>{if(p.blocks.length>=1000)return;block=uid();p.blocks.push({id:block,type:$('kind').value,text:''});changed()};$('addShot').onclick=()=>{if(p.shots.length>=200)return;shot=uid();p.shots.push({id:shot,title:'Shot '+(p.shots.length+1),links:block?[block]:[],duration:4,ratio:'2.40',preset:'blank',image:'',notes:'',strokes:[]});changed()};$('addCue').onclick=()=>{if(p.cues.length>=200)return;p.cues.push({id:uid(),title:'Audio cue',links:block?[block]:[],start:0,duration:4});changed()};$('scrub').oninput=()=>{stop();seek(+$('scrub').value)};$('play').onclick=()=>{if(timer!==null){stop();return}if(cursor>=total())seek(0);const t=performance.now()-cursor*1000;$('play').textContent='Pause';timer=setInterval(()=>{seek((performance.now()-t)/1000);if(cursor>=total())stop()},100)};$('export').onclick=()=>dl('monomith-project.json',new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));$('import').onchange=async()=>{const f=$('import').files[0];$('import').value='';if(!f)return;try{if(f.size>12000000)throw Error('File too large');const v=JSON.parse(await f.text());if(!valid(v))throw Error('Invalid project');if(!confirm('Replace workspace? Export a backup first.'))return;p=v;block=p.blocks[0]?.id;shot=p.shots[0]?.id;cursor=0;changed()}catch(e){status('Import rejected: '+e.message)}};$('new').onclick=()=>{if(!confirm('Create empty project? Export a backup first.'))return;p={version:1,title:'Untitled',blocks:[],shots:[],cues:[]};block=null;shot=null;cursor=0;changed()};render();
+$('title').oninput=()=>{p.title=$('title').value;save()};$('addBlock').onclick=()=>{if(p.blocks.length>=1000)return;block=uid();p.blocks.push({id:block,type:$('kind').value,text:''});changed()};$('addShot').onclick=()=>{if(p.shots.length>=200)return;shot=uid();p.shots.push({id:shot,title:'Shot '+(p.shots.length+1),links:block?[block]:[],duration:4,ratio:'2.40',preset:'blank',image:'',notes:'',strokes:[]});changed()};$('addCue').onclick=()=>{if(p.cues.length>=200)return;p.cues.push({id:uid(),title:'Audio cue',links:block?[block]:[],start:0,duration:4});changed()};$('scrub').oninput=()=>{stop();seek(+$('scrub').value)};$('play').onclick=()=>{if(timer!==null){stop();return}if(cursor>=total())seek(0);const t=performance.now()-cursor*1000;$('play').textContent='Pause';timer=setInterval(()=>{seek((performance.now()-t)/1000);if(cursor>=total())stop()},100)};$('export').onclick=()=>dl('monomith-project.json',new Blob([draftText()],{type:'application/json'}));
+$('import').onchange=async()=>{
+  const f=$('import').files[0];$('import').value='';if(!f)return;
+  const ticket=++replaceEpoch,revision=editEpoch,snapshot=draftText();
+  try{
+    if(f.size>12000000)throw Error('File too large');
+    const v=JSON.parse(await f.text());if(ticket!==replaceEpoch)return;
+    if(revision!==editEpoch||snapshot!==draftText())throw Error('Workspace changed while reading; select the file again');
+    if(!valid(v))throw Error('Invalid project');
+    replaceProject(v,'import');
+  }catch(e){if(ticket===replaceEpoch)status('Import rejected: '+e.message)}
+};
+$('new').onclick=()=>{replaceEpoch++;replaceProject({version:1,title:'Untitled',blocks:[],shots:[],cues:[]},'new')};
+render();

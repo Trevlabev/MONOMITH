@@ -74,3 +74,37 @@ test('observed external changes permanently lock stale sessions without overwrit
     assert.equal(session.save(session.project), 'conflict'); assert.equal(store.writes, 0);
   }
 });
+
+test('recovery restoration requires the exact original and a valid candidate', () => {
+  for (const original of ['', '{bad', '{"version":99}']) {
+    const store = memory(original), session = openProjectStorage(() => store);
+    const restored = {...sample(), title:'Synthetic restored'};
+    assert.equal(session.restore(restored,null),'recovery');
+    assert.equal(session.restore(restored,original+'x'),'recovery');
+    assert.equal(session.restore({...restored,version:99},original),'invalid');
+    assert.equal(store.raw,original); assert.equal(store.writes,0);
+    assert.equal(session.restore(restored,original),'saved');
+    assert.deepEqual(JSON.parse(store.raw),restored);
+    restored.title='Synthetic next edit';
+    assert.equal(session.save(restored),'saved');
+    assert.equal(openProjectStorage(()=>store).project.title,'Synthetic next edit');
+  }
+});
+
+test('recovery write failure retains original and allows a verified retry', () => {
+  const original='{broken', store=memory(original), session=openProjectStorage(()=>store);
+  store.fail=true;
+  assert.equal(session.restore(sample(),original),'write-failed');
+  assert.equal(store.raw,original); assert.equal(session.save(sample()),'recovery');
+  store.fail=false;
+  assert.equal(session.restore(sample(),original),'saved');
+  assert.deepEqual(JSON.parse(store.raw),sample());
+});
+
+test('verified backup cannot override a newer observed storage value', () => {
+  const original='{broken', store=memory(original), session=openProjectStorage(()=>store);
+  const other=JSON.stringify({...sample(),title:'Other session'}); store.external(other);
+  assert.equal(session.restore(sample(),original),'conflict');
+  assert.equal(session.restore(sample(),original),'conflict');
+  assert.equal(store.raw,other); assert.equal(store.writes,0);
+});

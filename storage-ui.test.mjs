@@ -17,23 +17,25 @@ async function boot(raw, run) {
   }
   for (const id of ids) elements.set(id, element());
   const events = new Map(), downloads = [];
-  let fail = false;
+  let fail = false, approved = true;
   const store = {getItem(key){assert.equal(key, PROJECT_KEY); return raw},
     setItem(key,value){assert.equal(key, PROJECT_KEY); if(fail)throw Error('quota'); raw=value}};
-  const previous = Object.fromEntries(['document','window','localStorage'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+  const previous = Object.fromEntries(['document','window','localStorage','confirm'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
   const oldCreate = URL.createObjectURL, oldRevoke = URL.revokeObjectURL;
   try {
     Object.defineProperties(globalThis, {
       document:{configurable:true,value:{getElementById:id=>elements.get(id),createElement:element,querySelectorAll:()=>[]}},
       window:{configurable:true,value:{addEventListener:(type,fn)=>events.set(type,fn)}},
-      localStorage:{configurable:true,value:store}
+      localStorage:{configurable:true,value:store},
+      confirm:{configurable:true,value:()=>approved}
     });
     URL.createObjectURL=blob=>{downloads.push(blob);return 'blob:synthetic'};
     URL.revokeObjectURL=()=>{};
     await import(`./app.js?test=${Math.random()}`);
     const e=id=>elements.get(id), edit=title=>{e('title').value=title;e('title').oninput()};
     const unload=()=>{let prevented=false;events.get('beforeunload')({preventDefault(){prevented=true}});return prevented};
-    await run({e,edit,unload,downloads,read:()=>raw,fail:value=>{fail=value}});
+    const pick=(id,text,size=Buffer.byteLength(text))=>{e(id).files=[{size,text:async()=>text}];return e(id).onchange()};
+    await run({e,edit,unload,downloads,pick,read:()=>raw,fail:value=>{fail=value},approve:value=>{approved=value}});
   } finally {
     URL.createObjectURL=oldCreate; URL.revokeObjectURL=oldRevoke;
     for (const [key,desc] of Object.entries(previous)) {if(desc)Object.defineProperty(globalThis,key,desc);else delete globalThis[key]}
@@ -63,5 +65,60 @@ test('app quota failure shows persistent unsaved state, warns on unload and retr
     fail(false); e('retrySave').click();
     assert.equal(JSON.parse(read()).title,'Synthetic quota edit');
     assert.equal(e('retrySave').hidden,true); assert.equal(unload(),false);
+  });
+});
+
+test('recovery replacement requires both exact backups when the fallback has unsaved edits', async () => {
+  const raw='{"version":99,"title":"Synthetic — unsupported"}';
+  await boot(raw, async ({e,edit,pick,downloads,read,fail,approve,unload})=>{
+    const candidate={...sample(),title:'Synthetic repaired'};
+    const importFile=()=>pick('import',JSON.stringify(candidate));
+    edit('Unsaved recovery draft');
+    await importFile(); assert.match(e('status').textContent,/verify the original/); assert.equal(read(),raw);
+    await pick('verifyBackup',raw+' '); assert.match(e('status').textContent,/rejected/);
+    e('rawRecovery').click(); await pick('verifyBackup',await downloads.at(-1).text());
+    assert.match(e('backupState').textContent,/Original backup verified/);
+    await importFile(); assert.match(e('status').textContent,/current unsaved draft/);
+    e('export').click(); await pick('verifyBackup',await downloads.at(-1).text());
+    assert.match(e('backupState').textContent,/Draft backup verified/);
+    approve(false); await importFile(); assert.equal(read(),raw); assert.equal(e('title').value,'Unsaved recovery draft');
+    approve(true); fail(true); await importFile(); assert.equal(read(),raw); assert.equal(e('title').value,'Unsaved recovery draft');
+    assert.match(e('status').textContent,/candidate could not be saved/); assert.equal(unload(),true);
+    fail(false); await importFile(); assert.deepEqual(JSON.parse(read()),candidate);
+    assert.equal(e('title').value,candidate.title); assert.equal(unload(),false);
+  });
+});
+
+test('normal replacement retains prior workspace on rejected input, cancellation and quota failure', async () => {
+  const raw=JSON.stringify(sample());
+  await boot(raw, async ({e,pick,read,fail,approve,unload})=>{
+    await pick('import','{"version":99}'); assert.equal(read(),raw); assert.match(e('status').textContent,/Import rejected/);
+    await pick('import',JSON.stringify(sample()),12000001); assert.match(e('status').textContent,/too large/); assert.equal(read(),raw);
+    approve(false); e('new').click(); assert.equal(read(),raw);
+    approve(true); fail(true); e('new').click(); assert.equal(read(),raw); assert.equal(e('title').value,'The Signal'); assert.equal(unload(),false);
+    await pick('import',JSON.stringify({...sample(),title:'Replacement'})); assert.equal(read(),raw); assert.equal(e('title').value,'The Signal');
+    fail(false); e('new').click(); assert.equal(JSON.parse(read()).title,'Untitled'); assert.equal(e('title').value,'Untitled');
+  });
+});
+
+test('dirty replacement requires current backup, not an earlier verified revision', async () => {
+  const raw=JSON.stringify(sample());
+  await boot(raw, async ({e,edit,pick,downloads,read,fail})=>{
+    fail(true); edit('First draft'); e('export').click(); await pick('verifyBackup',await downloads.at(-1).text());
+    edit('Second draft'); e('new').click(); assert.match(e('status').textContent,/current unsaved draft/); assert.equal(read(),raw);
+    e('export').click(); await pick('verifyBackup',await downloads.at(-1).text());
+    fail(false); e('new').click(); assert.equal(JSON.parse(read()).title,'Untitled');
+  });
+});
+
+test('asynchronous import cannot replace edits or a newer replacement', async () => {
+  const raw=JSON.stringify(sample());
+  await boot(raw, async ({e,edit,read,pick})=>{
+    function pending(){let resolve; e('import').files=[{size:100,text:()=>new Promise(r=>{resolve=r})}];const task=e('import').onchange();return {task,resolve}}
+    const a=pending(); edit('Newer edit'); a.resolve(JSON.stringify(sample())); await a.task;
+    assert.equal(JSON.parse(read()).title,'Newer edit'); assert.match(e('status').textContent,/Workspace changed/);
+    const b=pending(); await pick('import',JSON.stringify({...sample(),title:'Newer import'}));
+    b.resolve(JSON.stringify(sample())); await b.task; assert.equal(JSON.parse(read()).title,'Newer import');
+    const c=pending(); e('new').click(); c.resolve(JSON.stringify(sample())); await c.task; assert.equal(JSON.parse(read()).title,'Untitled');
   });
 });

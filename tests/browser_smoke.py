@@ -172,6 +172,56 @@ class StudioSmoke(unittest.TestCase):
         self.assertEqual(self.saved(), other)
         self.assert_clean()
 
+    def test_verified_recovery_replacement(self):
+        raw = '{"version":99,"title":"Synthetic — unsupported"}'
+        self.page.add_init_script(f'localStorage.setItem({json.dumps(KEY)}, {json.dumps(raw)})')
+        self.open_studio()
+        self.page.locator('#title').fill('Synthetic fallback draft')
+        candidate = {'version': 1, 'title': 'Synthetic repaired', 'blocks': [], 'shots': [], 'cues': []}
+        upload = self.page.locator('#import')
+        payload = {'name': 'repair.json', 'mimeType': 'application/json', 'buffer': json.dumps(candidate).encode()}
+        upload.set_input_files(payload)
+        expect(self.page.locator('#status')).to_contain_text('verify the original')
+        with self.page.expect_download() as original:
+            self.page.locator('#rawRecovery').click()
+        verify = self.page.locator('#verifyBackup')
+        verify.set_input_files(original.value.path())
+        expect(self.page.locator('#backupState')).to_contain_text('Original backup verified')
+        upload.set_input_files(payload)
+        expect(self.page.locator('#status')).to_contain_text('current unsaved draft')
+        with self.page.expect_download() as draft:
+            self.page.locator('#export').click()
+        verify.set_input_files(draft.value.path())
+        expect(self.page.locator('#backupState')).to_contain_text('Draft backup verified')
+        upload.set_input_files(payload)
+        expect(self.page.locator('#title')).to_have_value(candidate['title'])
+        self.assertEqual(self.saved(), candidate)
+        expect(self.page.locator('#saveState')).to_have_text('Saved locally')
+        self.assert_clean()
+
+    def test_replacement_quota_and_dirty_guard(self):
+        self.open_studio()
+        self.page.locator('#title').fill('Synthetic prior project')
+        before = self.saved()
+        self.page.evaluate("""() => {
+            window.realSetItem = Storage.prototype.setItem;
+            Storage.prototype.setItem = () => { throw new DOMException('Synthetic quota', 'QuotaExceededError') };
+        }""")
+        self.page.locator('#new').click()
+        expect(self.page.locator('#status')).to_contain_text('candidate could not be saved')
+        expect(self.page.locator('#title')).to_have_value(before['title'])
+        self.assertEqual(self.saved(), before)
+        self.page.locator('#title').fill('Synthetic unsaved project')
+        self.page.locator('#new').click()
+        expect(self.page.locator('#status')).to_contain_text('current unsaved draft')
+        expect(self.page.locator('#title')).to_have_value('Synthetic unsaved project')
+        self.assertEqual(self.saved(), before)
+        self.page.evaluate('() => { Storage.prototype.setItem = window.realSetItem }')
+        self.page.locator('#retrySave').click()
+        expect(self.page.locator('#saveState')).to_have_text('Saved locally')
+        self.assertEqual(self.saved()['title'], 'Synthetic unsaved project')
+        self.assert_clean()
+
     def test_picture_seek_and_png(self):
         self.open_studio()
         self.page.locator('#timeline .track').first.get_by_role('button', name='Light').click()

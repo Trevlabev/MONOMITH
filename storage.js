@@ -24,8 +24,8 @@ export function openProjectStorage(getStorage) {
       lock = state = 'recovery';
     }
   }
-  function save(candidate) {
-    if (lock) return lock;
+  function write(candidate, allowRecovery = false) {
+    if (lock && !(allowRecovery && lock === 'recovery')) return lock;
     try {
       if (!valid(candidate)) return 'invalid';
       const raw = JSON.stringify(candidate);
@@ -35,10 +35,19 @@ export function openProjectStorage(getStorage) {
       }
       if (raw !== expected) store.setItem(PROJECT_KEY, raw);
       expected = raw;
+      lock = null;
       return 'saved';
     } catch {
       return 'write-failed';
     }
   }
-  return {project, state, recoveryRaw, save};
+  function save(candidate) { return write(candidate); }
+  // Only a deliberately verified, locally reselected copy of the original raw
+  // record permits a recovery replacement. Never remove the existing record first.
+  function restore(candidate, verifiedOriginal) {
+    if (lock !== 'recovery') return lock || 'invalid';
+    if (verifiedOriginal !== recoveryRaw) return 'recovery';
+    return write(candidate, true);
+  }
+  return {project, state, recoveryRaw, save, restore};
 }

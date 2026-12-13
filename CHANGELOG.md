@@ -8,3 +8,5 @@ Existing linked screenplay/storyboard, picture timeline, audio cue metadata, ras
 - MON-02B: added four passing static test groups and separate browser regression harness/CI; browser qualification pending. No runtime or schema change.
 
 - MON-03A: locally tested fail-closed v1 storage, original recovery export, persistent save state, quota retry, unload warning and observed-conflict guard. Added six storage and two app wiring test groups plus two browser tests awaiting CI. No schema change.
+
+- MON-03B: guarded new/import replacement, exact local backup verification for recovery and dirty drafts, explicit restore, save-before-swap, stale JSON read protection; 24 Node groups and four static groups pass locally. MON-03A CI-qualified; two new browser tests pending CI.
