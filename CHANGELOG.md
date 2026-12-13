@@ -10,3 +10,5 @@ Existing linked screenplay/storyboard, picture timeline, audio cue metadata, ras
 - MON-03A: locally tested fail-closed v1 storage, original recovery export, persistent save state, quota retry, unload warning and observed-conflict guard. Added six storage and two app wiring test groups plus two browser tests awaiting CI. No schema change.
 
 - MON-03B: guarded new/import replacement, exact local backup verification for recovery and dirty drafts, explicit restore, save-before-swap, stale JSON read protection; 24 Node groups and four static groups pass locally. MON-03A CI-qualified; two new browser tests pending CI.
+
+- MON-03C1: shared raster validation for direct/embedded artwork, exact bytes, pre/post-decode bounds, stale callback guards and render-ready PNG export. 30 Node and four static groups pass locally; native browser regression pending. MON-03B CI-qualified.

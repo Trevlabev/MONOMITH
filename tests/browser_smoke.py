@@ -1,4 +1,5 @@
 """Local synthetic Chromium smoke tests. Python Playwright is development-only."""
+import base64
 import json
 import os
 import threading
@@ -220,6 +221,63 @@ class StudioSmoke(unittest.TestCase):
         self.page.locator('#retrySave').click()
         expect(self.page.locator('#saveState')).to_have_text('Saved locally')
         self.assertEqual(self.saved()['title'], 'Synthetic unsaved project')
+        self.assert_clean()
+
+    def test_raster_import_and_export_readiness(self):
+        self.open_studio()
+        drawing = self.page.locator('#board input[type=file]')
+        export = self.page.get_by_role('button', name='Export PNG', exact=True)
+        for mime in ['image/png', 'image/jpeg', 'image/webp']:
+            with self.subTest(mime=mime):
+                url = self.page.evaluate("""mime => {
+                    const c = document.createElement('canvas'); c.width=3; c.height=2;
+                    const g=c.getContext('2d'); g.fillStyle='#dc1e28'; g.fillRect(0,0,3,2);
+                    return c.toDataURL(mime);
+                }""", mime)
+                self.assertTrue(url.startswith('data:' + mime + ';base64,'))
+                payload = base64.b64decode(url.split(',')[1])
+                drawing.set_input_files({'name': 'synthetic.' + mime.split('/')[1],
+                                         'mimeType': mime, 'buffer': payload})
+                self.page.wait_for_function('([key,url]) => JSON.parse(localStorage.getItem(key) || "null")?.shots[0].image === url', arg=[KEY,url])
+                expect(export).to_be_enabled()
+                self.assertEqual(self.saved()['shots'][0]['image'], url)
+        before = self.saved()
+        drawing.set_input_files({'name': 'broken.png', 'mimeType': 'image/png', 'buffer': b'not a PNG'})
+        expect(self.page.locator('#status')).to_contain_text('Image import rejected')
+        self.assertEqual(self.saved(), before)
+        # Delay the current frame's native decoder: PNG must not be offered early.
+        self.page.evaluate("""() => {
+            const real=HTMLImageElement.prototype.decode;
+            HTMLImageElement.prototype.decode=function(){
+                return new Promise((resolve,reject)=>{
+                    window.releaseFrame=()=>{HTMLImageElement.prototype.decode=real;real.call(this).then(resolve,reject)};
+                });
+            };
+        }""")
+        self.page.locator('#shots button').first.click()
+        expect(export).to_be_disabled()
+        self.page.evaluate('() => window.releaseFrame()')
+        expect(export).to_be_enabled()
+        with self.page.expect_download() as download:
+            export.click()
+        png = Path(download.value.path()).read_bytes()
+        self.assertEqual(png[:8], b'\x89PNG\r\n\x1a\n')
+        self.assertEqual(int.from_bytes(png[16:20], 'big'), 960)
+        self.assertEqual(int.from_bytes(png[20:24], 'big'), 400)
+        self.assert_clean()
+
+    def test_bad_embedded_raster_does_not_replace_project(self):
+        self.open_studio()
+        self.page.locator('#title').fill('Synthetic retained project')
+        before = self.saved()
+        candidate = json.loads(json.dumps(before))
+        candidate['title'] = 'Rejected replacement'
+        candidate['shots'][0]['image'] = 'data:image/png;base64,AAAA'
+        self.page.locator('#import').set_input_files({'name': 'bad-raster.json', 'mimeType': 'application/json',
+                                                     'buffer': json.dumps(candidate).encode()})
+        expect(self.page.locator('#status')).to_contain_text('Import rejected')
+        expect(self.page.locator('#title')).to_have_value(before['title'])
+        self.assertEqual(self.saved(), before)
         self.assert_clean()
 
     def test_picture_seek_and_png(self):
