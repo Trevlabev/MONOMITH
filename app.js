@@ -1,10 +1,18 @@
-import {sample,valid,timing,missing,move} from './model.js';
-const $=id=>document.getElementById(id),key='monomith.prototype.v1',uid=()=>crypto.randomUUID?.()||('id-'+Date.now()+'-'+Math.random());
-let p=sample(),block,shot,cursor=0,timer=null,epoch=0;
+import {valid,timing,missing,move} from './model.js';
+import {openProjectStorage} from './storage.js';
+const $=id=>document.getElementById(id),uid=()=>crypto.randomUUID?.()||('id-'+Date.now()+'-'+Math.random());
+const storage=openProjectStorage(()=>localStorage);
+let p=storage.project,block,shot,cursor=0,timer=null,epoch=0,dirty=false;
 const status=t=>$('status').textContent=t;
-try{const raw=localStorage.getItem(key);if(raw){const saved=JSON.parse(raw);if(valid(saved))p=saved;else status('Invalid saved data; export before editing.')}}catch{status('Storage unavailable; export backups.')}
+const saveMessages={draft:'Sample workspace — not saved yet',saved:'Saved locally',recovery:'Recovery mode — original saved data preserved; edits are not saved. Export both files.',unavailable:'Storage unavailable — edits are not saved. Export JSON and reload.',conflict:'Saved data changed elsewhere — export your draft and reload; local saving stopped.',invalid:'Unsaved — project validation failed. Export JSON for recovery.', 'write-failed':'Unsaved — local storage full or unavailable. Export JSON or retry saving.'};
+function showSave(state){$('saveState').textContent=saveMessages[state];$('saveState').classList.toggle('warn',state!=='saved'&&state!=='draft');$('retrySave').hidden=state!=='write-failed';}
+showSave(storage.state);
+$('rawRecovery').hidden=storage.recoveryRaw===null;
+$('rawRecovery').onclick=()=>{if(storage.recoveryRaw!==null)dl('monomith-original-save.txt',new Blob([storage.recoveryRaw],{type:'text/plain;charset=utf-8'}))};
+$('retrySave').onclick=()=>save();
+window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue=''}});
 block=p.blocks[0]?.id;shot=p.shots[0]?.id;
-function save(){try{localStorage.setItem(key,JSON.stringify(p));status('Saved locally')}catch{status('Storage full or unavailable — export JSON now.')}}
+function save(){const state=storage.save(p);dirty=state!=='saved';showSave(state);status(state==='saved'?'Saved locally':'Draft remains in memory — export JSON')}
 function el(tag,t,cls){const x=document.createElement(tag);if(t!==undefined)x.textContent=t;if(cls)x.className=cls;return x}
 function btn(t,fn){const b=el('button',t);b.type='button';b.onclick=fn;return b}
 function label(t,x){const l=el('label',t);l.append(x);return l}

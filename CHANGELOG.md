@@ -6,3 +6,5 @@ Existing linked screenplay/storyboard, picture timeline, audio cue metadata, ras
 - MON-02A: expanded model regression suite from 2 to 9 passing test groups; no runtime changes. Browser/persistence coverage remains pending.
 
 - MON-02B: added four passing static test groups and separate browser regression harness/CI; browser qualification pending. No runtime or schema change.
+
+- MON-03A: locally tested fail-closed v1 storage, original recovery export, persistent save state, quota retry, unload warning and observed-conflict guard. Added six storage and two app wiring test groups plus two browser tests awaiting CI. No schema change.

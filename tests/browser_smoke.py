@@ -135,6 +135,43 @@ class StudioSmoke(unittest.TestCase):
         self.assertEqual(self.saved(), before)
         self.assert_clean()
 
+    def test_invalid_saved_data_recovery(self):
+        raw = '{"version":99,"title":"Synthetic — unsupported"}'
+        self.page.add_init_script(f'localStorage.setItem({json.dumps(KEY)}, {json.dumps(raw)})')
+        self.open_studio()
+        expect(self.page.locator('#saveState')).to_contain_text('Recovery mode')
+        self.page.locator('#title').fill('Synthetic recovery draft')
+        self.assertEqual(self.page.evaluate('(key) => localStorage.getItem(key)', KEY), raw)
+        with self.page.expect_download() as download:
+            self.page.locator('#rawRecovery').click()
+        self.assertEqual(Path(download.value.path()).read_text(encoding='utf-8'), raw)
+        with self.page.expect_download() as draft:
+            self.page.locator('#export').click()
+        self.assertEqual(json.loads(Path(draft.value.path()).read_text())['title'], 'Synthetic recovery draft')
+        self.assert_clean()
+
+    def test_quota_retry_and_observed_conflict(self):
+        self.open_studio()
+        self.page.locator('#title').fill('Synthetic original')
+        original = self.saved()
+        self.page.evaluate("""() => {
+            window.realSetItem = Storage.prototype.setItem;
+            Storage.prototype.setItem = () => { throw new DOMException('Synthetic quota', 'QuotaExceededError') };
+        }""")
+        self.page.locator('#title').fill('Synthetic quota draft')
+        expect(self.page.locator('#saveState')).to_contain_text('Unsaved')
+        self.assertEqual(self.saved(), original)
+        self.page.evaluate('() => { Storage.prototype.setItem = window.realSetItem }')
+        self.page.locator('#retrySave').click()
+        expect(self.page.locator('#saveState')).to_have_text('Saved locally')
+        self.assertEqual(self.saved()['title'], 'Synthetic quota draft')
+        other = {**self.saved(), 'title': 'Synthetic other tab'}
+        self.page.evaluate('([key, raw]) => localStorage.setItem(key, raw)', [KEY, json.dumps(other)])
+        self.page.locator('#title').fill('Synthetic stale draft')
+        expect(self.page.locator('#saveState')).to_contain_text('changed elsewhere')
+        self.assertEqual(self.saved(), other)
+        self.assert_clean()
+
     def test_picture_seek_and_png(self):
         self.open_studio()
         self.page.locator('#timeline .track').first.get_by_role('button', name='Light').click()
