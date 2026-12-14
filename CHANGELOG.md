@@ -26,3 +26,5 @@ Existing linked screenplay/storyboard, picture timeline, audio cue metadata, ras
 - MON-05A: inactive pure library record contract and guarded create/copy/save planning, exact v1 source preservation and explicit revision conflicts. Seven new Node groups passed locally against matching model dependency. No active backend or schema changes. MON-04D CI-qualified.
 
 - MON-05B: inactive native IndexedDB adapter with transaction-complete acknowledgement, stale-write protection, cancellation and explicit error states. Four local adapter wiring tests passed; isolated native transaction test pending CI. MON-05A CI-qualified.
+
+- MON-05C: inactive verified legacy copy with exact backup, native raster validation, independent readback and explicit source-conflict handling. Seven local tests passed; native test pending CI. MON-05B CI-qualified. No migration activation.

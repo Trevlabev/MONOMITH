@@ -602,6 +602,11 @@ class StudioSmoke(unittest.TestCase):
         self.assertTrue(self.page.evaluate("async () => (await import('../tests/library_native.js')).exerciseLibrary()"))
         self.assert_clean()
 
+    def test_library_legacy_copy(self):
+        self.open_studio('/MONOMITH')
+        self.assertTrue(self.page.evaluate("async () => (await import('../tests/migration_native.js')).exerciseMigration()"))
+        self.assert_clean()
+
     def test_picture_seek_and_png(self):
         self.open_studio()
         self.mode('sequence')
