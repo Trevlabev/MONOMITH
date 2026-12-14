@@ -22,3 +22,5 @@ Existing linked screenplay/storyboard, picture timeline, audio cue metadata, ras
 - MON-ATELIER-R1: fix project-file menu obstructing Retry saving; in-flow responsive disclosure, additional existing browser assertions for layout and recovery. Local 56 Node/4 static passed; native qualification pending.
 
 - MON-04D: direct session revision navigation with current-state labels, title and entity counts, safe stale-selection rejection and existing save guard. 59 Node and 4 static groups passed locally; 19 native browser methods pending CI. MON-ATELIER-R1 CI-qualified.
+
+- MON-05A: inactive pure library record contract and guarded create/copy/save planning, exact v1 source preservation and explicit revision conflicts. Seven new Node groups passed locally against matching model dependency. No active backend or schema changes. MON-04D CI-qualified.
