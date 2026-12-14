@@ -18,3 +18,5 @@ Existing linked screenplay/storyboard, picture timeline, audio cue metadata, ras
 - MON-04A: bounded session-wide undo/redo controls, protected redo branches, preserved IDs/links/artwork and dirty-draft handling. 44 Node and four static groups pass locally; two new browser groups pending CI. MON-03C2 CI-qualified.
 
 - Creative Atelier development preview: four-mode workspace, focus writing, derived scene outline and cards, linked cross-navigation, chronological sequence list, grouped writing history, explicit relationship repairs, accessible controls, cinematic editorial styling and matching product landing. 56 Node and four static groups passed locally; native browser qualification pending. No schema or storage-key changes. MON-04A CI-qualified.
+
+- MON-ATELIER-R1: fix project-file menu obstructing Retry saving; in-flow responsive disclosure, additional existing browser assertions for layout and recovery. Local 56 Node/4 static passed; native qualification pending.
