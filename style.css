@@ -4,3 +4,5 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
 .block:not(.selected) .tools>*:not(:first-child){display:none}.block:not(.selected) .tools button:first-child{border-color:transparent;color:#60536b}.block:not(.selected){margin-bottom:8px}.block[data-type=heading] textarea{text-transform:none}.statusbar #status:not(:empty){margin-left:auto}
+
+.history-controls{min-width:0;max-width:100%}.history-controls details{min-width:0;max-width:100%}.revision-picker{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0;max-width:100%}.revision-picker label{font-size:.82rem}.revision-picker select{width:min(320px,100%);max-width:100%;font-size:.82rem}

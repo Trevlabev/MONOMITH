@@ -61,3 +61,26 @@ test('coalescing cannot overwrite history after traversal and remains bounded',(
   const base=h.undo();base.title='Branch';h.record(base,g);assert.equal(h.info().undo,1);assert.equal(h.redo(),null);assert.equal(h.undo().title,'The Signal');
   const short=createHistory(p,{maxStates:1,maxBytes:100000});p.title='ABC';short.record(p,g);p.title='ABCD';short.record(p,g);assert.equal(short.info().undo,0);assert.ok(short.info().bytes<100000);
 });
+
+
+test('direct revision navigation preserves both directions and independent snapshots',()=>{
+  const p=sample(),h=createHistory(p);const first=h.revisions()[0].id;
+  p.title='Second';h.record(p);const second=h.revisions().at(-1).id;
+  p.shots[0].duration=9;h.record(p);const third=h.revisions().at(-1).id;
+  assert.equal(h.revisions().filter(r=>r.current).length,1);
+  const restored=h.restore(first);assert.equal(restored.title,'The Signal');restored.title='Detached';
+  assert.equal(h.info().redo,2);assert.equal(h.restore(first),null);
+  assert.equal(h.restore(third).shots[0].duration,9);assert.equal(h.restore(second).title,'Second');
+  const list=h.revisions();list[0].title='Detached';assert.equal(h.revisions()[0].title,'The Signal');
+  assert.equal(h.restore(first).title,'The Signal');
+});
+test('revision identities never retarget after coalescence, eviction, branching or reset',()=>{
+  const p=sample(),h=createHistory(p,{maxStates:3}),g=Symbol();const first=h.revisions()[0].id;
+  p.title='A';h.record(p,g);const stale=h.revisions().at(-1).id;
+  p.title='AB';h.record(p,g);assert.equal(h.restore(stale),null);
+  p.title='C';h.record(p);const oldFuture=h.revisions().at(-1).id;
+  const earlier=h.undo();earlier.title='Branch';h.record(earlier);assert.equal(h.restore(oldFuture),null);
+  p.title='D';h.record(p);assert.equal(h.restore(first),null);
+  const ids=h.revisions().map(r=>r.id);h.reset(sample());assert.ok(!ids.includes(h.revisions()[0].id));
+  for(const id of ids)assert.equal(h.restore(id),null);
+});

@@ -52,18 +52,25 @@ block=p.blocks[0]?.id;shot=p.shots[0]?.id;
 function showHistory(){
   const h=history.info(),busy=activeInk?.active();
   $('undoEdit').disabled=!!busy||h.undo===0;$('redoEdit').disabled=!!busy||h.redo===0;
+  const picker=$('revisionSelect'),entries=history.revisions();
+  picker.replaceChildren();
+  const placeholder=el('option','Choose a retained revision');placeholder.value='';picker.append(placeholder);
+  for(const r of entries){const option=el('option',`Revision ${r.id}${r.current?' (current)':''} · ${r.title.slice(0,45)||'Untitled'} · ${r.blocks} passages / ${r.shots} shots / ${r.cues} cues`);option.value=r.id;option.disabled=r.current;picker.append(option)}
+  picker.value='';picker.disabled=!!busy||entries.length<2;$('restoreRevision').disabled=true;
   $('historyState').textContent=`Session history (resets on reload): ${h.undo} undo / ${h.redo} redo${h.reason==='limit'?' · history limit reached':h.reason==='invalid'?' · invalid state, history cleared':''}`;
 }
 function persist(){editEpoch++;verifiedDraft=null;const state=storage.save(p);dirty=state!=='saved';showSave(state);status(state==='saved'?'Saved locally':'Draft remains in memory — export JSON')}
 function save(group=null){history.record(p,group);persist();showHistory()}
-function restoreEdit(direction){
-  if(activeInk?.active())return false;
-  const next=history[direction]();if(!next)return false;
+function applyRevision(next){
+  if(!next)return false;
   p=next;block=p.blocks.some(b=>b.id===block)?block:p.blocks[0]?.id;
   shot=p.shots.some(s=>s.id===shot)?shot:p.shots[0]?.id;
   persist();render();return true;
 }
+function restoreEdit(direction){if(activeInk?.active())return false;return applyRevision(history[direction]())}
 $('undoEdit').onclick=()=>restoreEdit('undo');$('redoEdit').onclick=()=>restoreEdit('redo');
+$('revisionSelect').onchange=()=>{$('restoreRevision').disabled=!!activeInk?.active()||!history.revisions().some(r=>r.id===$('revisionSelect').value&&!r.current)};
+$('restoreRevision').onclick=()=>{if(activeInk?.active())return;const id=$('revisionSelect').value;if(applyRevision(history.restore(id)))$('revisionSelect').focus?.()};
 function replaceProject(candidate,kind){
   if(activeInk?.active()){status('Replacement blocked: finish or cancel the current annotation first.');return false}
   if(!valid(candidate)){status('Replacement rejected: invalid project');return false}

@@ -20,3 +20,5 @@ Existing linked screenplay/storyboard, picture timeline, audio cue metadata, ras
 - Creative Atelier development preview: four-mode workspace, focus writing, derived scene outline and cards, linked cross-navigation, chronological sequence list, grouped writing history, explicit relationship repairs, accessible controls, cinematic editorial styling and matching product landing. 56 Node and four static groups passed locally; native browser qualification pending. No schema or storage-key changes. MON-04A CI-qualified.
 
 - MON-ATELIER-R1: fix project-file menu obstructing Retry saving; in-flow responsive disclosure, additional existing browser assertions for layout and recovery. Local 56 Node/4 static passed; native qualification pending.
+
+- MON-04D: direct session revision navigation with current-state labels, title and entity counts, safe stale-selection rejection and existing save guard. 59 Node and 4 static groups passed locally; 19 native browser methods pending CI. MON-ATELIER-R1 CI-qualified.

@@ -229,3 +229,20 @@ test('new scene and linked shot stay in the same v1 document across modes',async
     e('undoEdit').click();assert.equal(JSON.parse(read()).shots.length,2);assert.equal(JSON.parse(read()).blocks.at(-1).id,scene.id);
   });
 });
+
+
+test('revision picker restores exact state, honors quota and rejects stale selection after replacement',async()=>{
+  await boot(JSON.stringify(sample()),async({e,edit,read,fail,unload,pick})=>{
+    const picker=e('revisionSelect'),go=e('restoreRevision');
+    const ids=()=>picker.children.slice(1).map(x=>x.value);
+    const choose=id=>{picker.value=id;picker.onchange();go.click()};
+    const original=JSON.parse(read());const first=ids()[0];assert.equal(picker.disabled,true);
+    edit('Intermediate');const middle=ids().at(-1);e('addShot').click();const latest=ids().at(-1),complete=JSON.parse(read());
+    choose(first);assert.deepEqual(JSON.parse(read()),original);assert.equal(e('redoEdit').disabled,false);
+    choose(latest);assert.deepEqual(JSON.parse(read()),complete);
+    fail(true);choose(middle);assert.equal(e('title').value,'Intermediate');assert.deepEqual(JSON.parse(read()),complete);assert.equal(unload(),true);
+    fail(false);e('retrySave').click();assert.equal(JSON.parse(read()).shots.length,2);choose(latest);assert.deepEqual(JSON.parse(read()),complete);
+    await pick('import',JSON.stringify({...sample(),title:'Replacement'}));assert.equal(picker.disabled,true);
+    choose(first);assert.equal(JSON.parse(read()).title,'Replacement');assert.equal(go.disabled,true);
+  });
+});
