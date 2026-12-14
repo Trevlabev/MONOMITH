@@ -597,6 +597,11 @@ class StudioSmoke(unittest.TestCase):
         self.assertEqual(self.saved(), latest)
         self.assert_clean()
 
+    def test_library_native_transactions(self):
+        self.open_studio('/MONOMITH')
+        self.assertTrue(self.page.evaluate("async () => (await import('../tests/library_native.js')).exerciseLibrary()"))
+        self.assert_clean()
+
     def test_picture_seek_and_png(self):
         self.open_studio()
         self.mode('sequence')
